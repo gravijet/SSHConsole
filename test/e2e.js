@@ -104,6 +104,36 @@ const step = (d = 0) => Math.floor(Date.now() / 30000) + d;
   r = await call('GET', base_ + `/list?path=${encodeURIComponent(dir)}`); ok(r.data.entries[0].name === 'renamed.bin' && r.data.entries[0].mode === 0o600, 'rename+chmod visible');
   r = await call('GET', base_ + `/download?path=${encodeURIComponent(dir)}&archive=1`); ok(r.status === 200 && r.data[0] === 0x1f && r.data[1] === 0x8b, 'directory download as tar.gz');
   r = await call('GET', base_ + `/download?path=${encodeURIComponent(dir + '/nope')}`); ok(r.status === 400, 'download of missing file -> error');
+  // several entries as one archive, copy, extract
+  r = await call('POST', base_ + '/op', { op: 'mkdir', path: dir + '/sub' }); ok(r.status === 200, 'sftp mkdir sub');
+  r = await call('POST', base_ + '/op', { op: 'copy', path: dir + '/renamed.bin', to: dir + '/sub/copy.bin' }); ok(r.status === 200, 'sftp copy');
+  r = await call('GET', base_ + `/download?path=${encodeURIComponent(dir)}&names=${encodeURIComponent(JSON.stringify(['renamed.bin', 'sub']))}`); ok(r.status === 200 && r.data[0] === 0x1f && r.data[1] === 0x8b, 'multi-selection download as tar.gz');
+  r = await call('GET', base_ + `/download?path=${encodeURIComponent(dir)}&names=${encodeURIComponent(JSON.stringify(['../etc']))}`); ok(r.status === 400, 'multi-selection rejects path names');
+  { const a = await call('GET', base_ + `/download?path=${encodeURIComponent(dir + '/sub')}&archive=1`); await call('POST', base_ + `/upload?path=${encodeURIComponent(dir + '/a.tar.gz')}&offset=0`, a.data, { 'Content-Type': 'application/octet-stream' }, true); }
+  await call('POST', base_ + '/op', { op: 'delete', path: dir + '/sub' });
+  r = await call('POST', base_ + '/op', { op: 'extract', path: dir + '/a.tar.gz' }); ok(r.status === 200, 'extract tar.gz');
+  r = await call('GET', base_ + `/list?path=${encodeURIComponent(dir + '/sub')}`); ok(r.status === 200 && r.data.entries.some(e => e.name === 'copy.bin'), 'extracted content present');
+  r = await call('POST', base_ + `/upload?path=${encodeURIComponent(dir + '/renamed.bin')}&offset=0&excl=1`, Buffer.alloc(0), { 'Content-Type': 'application/octet-stream' }, true); ok(r.status === 400, 'new file never overwrites');
+
+  // share links
+  r = await call('POST', base_ + '/share', { path: dir + '/renamed.bin', max: 2, hours: 1 }); ok(r.status === 200 && r.data.url.includes('/s/') && r.data.size === big.length, 'share created');
+  const sh = r.data, sp = '/s/' + sh.id;
+  const pub = async (u) => { const res = await fetch(base + u, { headers: { [IPH]: '192.0.2.50' } }); return { status: res.status, body: Buffer.from(await res.arrayBuffer()), res }; };
+  let p = await pub(sp); ok(p.status === 200 && p.body.toString().includes('renamed.bin') && /noindex/.test(p.res.headers.get('x-robots-tag')), 'share page public, noindex');
+  p = await pub(sp); ok(p.status === 200, 'viewing the page does not count');
+  p = await pub(sp + '/dl'); ok(p.status === 200 && Buffer.compare(p.body, big) === 0, 'share download 1 identical');
+  p = await pub(sp + '/dl'); ok(p.status === 200 && p.body.length === big.length, 'share download 2');
+  p = await pub(sp + '/dl'); ok(p.status === 410, 'share download 3 refused (limit 2)');
+  r = await call('GET', '/api/shares'); ok(r.data.find(s => s.id === sh.id).status === 'used', 'share listed as used');
+  r = await call('POST', base_ + '/share', { path: dir + '/sub', max: 0, hours: 0 }); ok(r.status === 200 && r.data.name === 'sub.tar.gz', 'folder share as archive');
+  const sh2 = r.data;
+  p = await pub('/s/' + sh2.id + '/dl'); ok(p.status === 200 && p.body[0] === 0x1f, 'folder share downloads tar.gz');
+  r = await call('POST', `/api/shares/${sh2.id}/revoke`, {}); ok(r.status === 200 && r.data.status === 'revoked', 'share revoked');
+  p = await pub('/s/' + sh2.id + '/dl'); ok(p.status === 410, 'revoked share refused');
+  p = await pub('/s/nonexistent-token'); ok(p.status === 404, 'unknown share 404');
+  r = await call('DELETE', '/api/shares/' + sh2.id); r = await call('GET', '/api/shares'); ok(!r.data.some(s => s.id === sh2.id), 'ended share removed');
+  { const res = await fetch(base + '/api/shares'); ok(res.status === 401, 'share list needs login'); }
+
   r = await call('POST', base_ + '/op', { op: 'delete', path: dir }); ok(r.status === 200, 'sftp recursive delete');
   r = await call('GET', base_ + `/list?path=${encodeURIComponent(dir)}`); ok(r.status === 400, 'deleted dir gone');
 

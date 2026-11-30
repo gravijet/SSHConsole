@@ -1,320 +1,365 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
 <title>SSH Console</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='5' width='28' height='22' rx='5' fill='%232347c5'/%3E%3Cpath d='M9 12l4 4-4 4M16 21h7' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.4l2 2.2h8.6A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M8.5 13h7M8.5 16.5h5"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M10 12l-2 2.2 2 2.2M14 12l2 2.2-2 2.2"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.7"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="1.5"/><path d="M12 4v3m0 2v2m0 2v2m-1.5 0h3v3h-3z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M20 4l-6 6m0 0V5m0 5h5M4 20l6-6m0 0v5m0-5H5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5V10a2 2 0 0 0 0 4v2.5A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5V14a2 2 0 0 0 0-4z"/><path d="M15 6v2m0 3v2m0 3v2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 4h4M6.5 7l.8 12a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1l.8-12M10 11v5.5M14 11v5.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M15 5l4 4L8.5 19.5H4.5v-4z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V5.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.5 16 18 4M15.5 16 6 4"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 4.5h6v3H9z"/><path d="M15 6h2.5a1 1 0 0 1 1 1v12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H9"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21m-3 0v3m-3-3v2"/></symbol>
+  <symbol id="i-unpack" viewBox="0 0 24 24"><path d="M4 9.5 12 5l8 4.5v9L12 23l-8-4.5z" transform="translate(0 -2)"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+</svg>
+
 <!-- Login / first-time setup -->
 <div id="login-screen" hidden>
-  <h1 id="login-title">SSH Console - Log in</h1>
+  <div class="login-card">
+    <p class="login-mark"><svg class="icon"><use href="#i-terminal"/></svg>ssh.benjaminberger.at</p>
+    <h1 id="login-title">Anmelden</h1>
 
-  <form id="login-form" autocomplete="on">
-    <p><label>Email: <input id="l-email" name="username" type="email" autocomplete="username" required></label></p>
-    <p><label>Password: <input id="l-pass" name="password" type="password" autocomplete="current-password" required></label></p>
-    <p id="l-totp-row" hidden><label>2FA code: <input id="l-totp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label></p>
-    <p id="l-geo"></p>
-    <p class="err" id="l-err" role="alert"></p>
-    <p><button type="submit">Log in</button> <span id="login-status"></span></p>
-  </form>
+    <form id="login-form" autocomplete="on" class="stack">
+      <label class="field"><span>E-Mail</span><input id="l-email" name="username" type="email" autocomplete="username" required></label>
+      <label class="field"><span>Passwort</span><input id="l-pass" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="field" id="l-totp-row" hidden><span>Code aus der Authenticator-App</span><input id="l-totp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      <p id="l-geo" class="hint"></p>
+      <p class="err" id="l-err" role="alert"></p>
+      <button type="submit" class="btn primary wide" id="l-go">Anmelden</button>
+    </form>
 
-  <form id="setup-form" autocomplete="off" hidden>
-    <h2>First-time setup (step 1 of 2)</h2>
-    <p>Enter your email, the setup code (stored on the server) and a new password (at least 12 characters).</p>
-    <p><label>Email: <input id="s-email" type="email" autocomplete="username" required></label></p>
-    <p><label>Setup code: <input id="s-code" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label></p>
-    <p><label>New password: <input id="s-pass" type="password" autocomplete="new-password" minlength="12" required></label></p>
-    <p><label>Repeat password: <input id="s-pass2" type="password" autocomplete="new-password" minlength="12" required></label></p>
-    <p class="err" id="s-err" role="alert"></p>
-    <p><button type="submit">Next</button></p>
-  </form>
+    <form id="setup-form" autocomplete="off" class="stack" hidden>
+      <p class="hint">Einrichtung 1 von 2: E-Mail, Einrichtungscode vom Server und ein neues Passwort (mindestens 12 Zeichen).</p>
+      <label class="field"><span>E-Mail</span><input id="s-email" type="email" autocomplete="username" required></label>
+      <label class="field"><span>Einrichtungscode</span><input id="s-code" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" required></label>
+      <label class="field"><span>Neues Passwort</span><input id="s-pass" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field"><span>Passwort wiederholen</span><input id="s-pass2" type="password" autocomplete="new-password" minlength="12" required></label>
+      <p class="err" id="s-err" role="alert"></p>
+      <button type="submit" class="btn primary wide">Weiter</button>
+    </form>
 
-  <form id="setup2-form" autocomplete="off" hidden>
-    <h2>Two-factor authentication (step 2 of 2)</h2>
-    <p>Scan the QR code with an authenticator app. The code is only required when you log in from outside Austria.</p>
-    <p><img id="s-qr" alt="2FA QR code" width="220" height="220"></p>
-    <p>Or enter manually: <code id="s-secret"></code></p>
-    <p><label>Code from the app: <input id="s-totp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label></p>
-    <p class="err" id="s2-err" role="alert"></p>
-    <p><button type="submit">Finish setup</button></p>
-  </form>
+    <form id="setup2-form" autocomplete="off" class="stack" hidden>
+      <p class="hint">Einrichtung 2 von 2: QR-Code mit einer Authenticator-App scannen. Der Code wird nur außerhalb Österreichs verlangt.</p>
+      <img id="s-qr" alt="QR-Code für die Zwei-Faktor-Anmeldung" width="200" height="200">
+      <p class="hint">Oder manuell eingeben: <code id="s-secret"></code></p>
+      <label class="field"><span>Code aus der App</span><input id="s-totp" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <p class="err" id="s2-err" role="alert"></p>
+      <button type="submit" class="btn primary wide">Einrichtung abschließen</button>
+    </form>
+  </div>
 </div>
 
 <!-- Main application -->
 <div id="app" hidden>
-  <div id="header">
-    <span class="brand"><i>&gt;_</i>SSH Console</span>
-    <form id="quick" autocomplete="off">
-      <input id="quick-input" placeholder="user@host[:port]" spellcheck="false" autocapitalize="off" aria-label="Quick connect">
-      <button type="submit">Connect</button>
+  <header id="header">
+    <a class="brand" href="/" aria-label="SSH Console"><svg class="icon"><use href="#i-terminal"/></svg></a>
+    <div id="tabs" role="tablist" aria-label="Sitzungen">
+      <button class="tab-new btn ghost icon-only" data-act="new" title="Neue Verbindung (Strg+Umschalt+N)" aria-label="Neue Verbindung"><svg class="icon"><use href="#i-plus"/></svg></button>
+    </div>
+    <form id="quick" autocomplete="off" role="search">
+      <input id="quick-input" placeholder="benutzer@host:port" spellcheck="false" autocapitalize="off" aria-label="Schnellverbindung" enterkeyhint="go">
     </form>
-    <span class="spacer"></span>
-    <span class="right">
-      <button data-act="account">Account</button>
-      <button data-act="settings">Settings</button>
-      <button data-act="help">Help</button>
-      <button id="btn-logout">Log out</button>
-    </span>
-  </div>
-
-  <div id="toolbar">
-    <button data-act="new">New connection</button>
-    <button data-act="dup">Duplicate</button>
-    <button data-act="reconnect">Reconnect</button>
-    <button data-act="close-tab">Close</button>
-    <span class="sep"></span>
-    <button data-act="copy">Copy</button>
-    <button data-act="paste">Paste</button>
-    <button data-act="selectall">Select all</button>
-    <button data-act="find">Find</button>
-    <button data-act="clear">Clear</button>
-    <button data-act="savelog">Save log</button>
-    <span class="sep"></span>
-    <button data-act="sftp" id="tb-sftp">Files</button>
-    <button data-act="snippets">Snippets</button>
-    <button data-act="keys" id="tb-keys">Keys</button>
-    <button data-act="fullscreen" id="btn-fs">Fullscreen</button>
-  </div>
-
-  <div id="tabs"><button class="tab-new" data-act="new" title="New connection">+</button></div>
+    <button class="btn" id="tb-sftp" data-act="sftp" aria-pressed="false"><svg class="icon"><use href="#i-folder"/></svg><span class="lbl">Dateien</span></button>
+    <button class="btn" id="tb-shares" data-act="shares"><svg class="icon"><use href="#i-ticket"/></svg><span class="lbl">Links</span><b class="count" id="shares-count" hidden></b></button>
+    <button class="btn ghost icon-only" id="tb-menu" aria-haspopup="menu" aria-label="Menü"><svg class="icon"><use href="#i-menu"/></svg></button>
+  </header>
 
   <div class="workspace" id="workspace">
     <div class="termwrap" id="termwrap">
       <div class="searchbar" id="searchbar" hidden>
-        <input id="search-input" placeholder="Find" autocomplete="off">
-        <button id="search-prev" title="Previous (Shift+Enter)">Prev</button>
-        <button id="search-next" title="Next (Enter)">Next</button>
-        <label><input type="checkbox" id="search-case"> Case</label>
-        <label><input type="checkbox" id="search-re"> Regex</label>
-        <button id="search-close">Close</button>
+        <svg class="icon"><use href="#i-search"/></svg>
+        <input id="search-input" placeholder="Im Terminal suchen" autocomplete="off" aria-label="Im Terminal suchen">
+        <label class="chk" title="Groß/klein beachten"><input type="checkbox" id="search-case"> Aa</label>
+        <label class="chk" title="Regulärer Ausdruck"><input type="checkbox" id="search-re"> .*</label>
+        <button class="btn ghost icon-only" id="search-prev" title="Vorheriger (Umschalt+Enter)" aria-label="Vorheriger"><svg class="icon"><use href="#i-up"/></svg></button>
+        <button class="btn ghost icon-only" id="search-next" title="Nächster (Enter)" aria-label="Nächster"><svg class="icon" style="transform:rotate(180deg)"><use href="#i-up"/></svg></button>
+        <button class="btn ghost icon-only" id="search-close" aria-label="Suche schließen"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
       <div id="terms"></div>
       <div id="empty" class="empty">
-        <p>No active session.</p>
-        <p><button data-act="new">New connection</button></p>
+        <svg class="icon big"><use href="#i-terminal"/></svg>
+        <p>Keine offene Sitzung</p>
+        <button class="btn primary" data-act="new">Verbinden</button>
       </div>
-      <div id="overlay" class="overlay" hidden></div>
+      <div id="overlay" class="overlay" hidden><p id="overlay-msg"></p><button class="btn primary" id="overlay-btn" hidden>Neu verbinden</button></div>
     </div>
 
-    <aside class="sftp" id="sftp" hidden>
-      <div class="head"><b>Files (SFTP)</b> <button data-act="sftp">Close</button></div>
-      <div class="row">
-        <button id="sf-up" title="Parent folder">Up</button>
-        <button id="sf-home" title="Home folder">Home</button>
-        <input id="sf-path" spellcheck="false" autocomplete="off">
-        <button id="sf-go" title="Open / reload">Go</button>
+    <div class="resizer" id="sf-resizer" role="separator" aria-orientation="vertical" aria-label="Dateibereich verbreitern" tabindex="0" hidden></div>
+    <aside class="files" id="sftp" hidden aria-label="Dateien">
+      <div class="f-head">
+        <button class="btn ghost icon-only" id="sf-back" title="Zurück (Alt+←)" aria-label="Zurück"><svg class="icon"><use href="#i-back"/></svg></button>
+        <button class="btn ghost icon-only" id="sf-up" title="Übergeordneter Ordner (Rücktaste)" aria-label="Übergeordneter Ordner"><svg class="icon"><use href="#i-up"/></svg></button>
+        <nav class="crumbs" id="sf-crumbs" aria-label="Pfad"></nav>
+        <input id="sf-path" class="mono" spellcheck="false" autocomplete="off" aria-label="Pfad eingeben" hidden>
+        <button class="btn ghost icon-only" id="sf-max" title="Groß anzeigen" aria-label="Groß anzeigen"><svg class="icon"><use href="#i-expand"/></svg></button>
+        <button class="btn ghost icon-only" data-act="sftp" title="Schließen" aria-label="Dateien schließen"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
-      <div class="row">
-        <input id="sf-filter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false">
-        <label><input type="checkbox" id="sf-hidden"> Hidden</label>
-      </div>
-      <div class="row">
-        <button id="sf-upload">Upload</button>
-        <button id="sf-download">Download</button>
-        <button id="sf-edit">Edit</button>
-        <button id="sf-newfile">New file</button>
-        <button id="sf-mkdir">New folder</button>
-        <button id="sf-rename">Rename</button>
-        <button id="sf-chmod">Mode</button>
-        <button id="sf-copypath">Copy path</button>
-        <button id="sf-delete" class="danger">Delete</button>
-        <button id="sf-cd" title="Change to this folder in the terminal">cd here</button>
+      <div class="f-tools">
+        <label class="f-filter"><svg class="icon"><use href="#i-search"/></svg><input id="sf-filter" type="search" placeholder="In diesem Ordner filtern" autocomplete="off" spellcheck="false" aria-label="Filtern"></label>
+        <button class="btn icon-only" id="sf-hidden" aria-pressed="false" title="Versteckte Dateien zeigen" aria-label="Versteckte Dateien zeigen"><svg class="icon"><use href="#i-eye"/></svg></button>
+        <button class="btn icon-only" id="sf-new" title="Neu" aria-label="Neuer Ordner oder neue Datei" aria-haspopup="menu"><svg class="icon"><use href="#i-plus"/></svg></button>
+        <button class="btn primary" id="sf-upload"><svg class="icon"><use href="#i-upload"/></svg>Hochladen</button>
         <input type="file" id="sf-file" multiple hidden>
       </div>
-      <div class="sftp-list" id="sf-list" tabindex="0"></div>
-      <div id="sf-prog" hidden><progress id="sf-bar" max="100" value="0"></progress> <span id="sf-prog-text"></span></div>
-      <div id="sf-foot">Drop files here to upload</div>
+      <div class="f-list" id="sf-list" role="grid" aria-label="Ordnerinhalt" tabindex="0"></div>
+      <div class="f-bar f-clip" id="sf-clipbar" hidden>
+        <span id="sf-clip-text"></span>
+        <button class="btn ghost" id="sf-clip-cancel">Abbrechen</button>
+        <button class="btn primary" id="sf-paste"><svg class="icon"><use href="#i-paste"/></svg>Hier einfügen</button>
+      </div>
+      <div class="f-bar f-sel" id="sf-selbar" hidden>
+        <button class="btn ghost icon-only" id="sf-sel-clear" aria-label="Auswahl aufheben"><svg class="icon"><use href="#i-x"/></svg></button>
+        <span id="sf-sel-text"></span>
+        <span class="grow"></span>
+        <button class="btn ghost icon-only" data-bulk="download" title="Herunterladen" aria-label="Herunterladen"><svg class="icon"><use href="#i-download"/></svg></button>
+        <button class="btn ghost icon-only" data-bulk="cut" title="Ausschneiden" aria-label="Ausschneiden"><svg class="icon"><use href="#i-cut"/></svg></button>
+        <button class="btn ghost icon-only" data-bulk="copy" title="Kopieren" aria-label="Kopieren"><svg class="icon"><use href="#i-copy"/></svg></button>
+        <button class="btn ghost icon-only danger" data-bulk="delete" title="Löschen" aria-label="Löschen"><svg class="icon"><use href="#i-trash"/></svg></button>
+      </div>
+      <div class="f-prog" id="sf-prog" hidden><div class="track"><i id="sf-bar"></i></div><span id="sf-prog-text"></span></div>
+      <p class="f-foot" id="sf-foot" aria-live="polite"></p>
     </aside>
   </div>
 
   <div id="keybar" hidden>
-    <button data-k="esc">Esc</button> <button data-k="tab">Tab</button>
-    <button data-k="ctrl" class="mod">Ctrl</button> <button data-k="alt" class="mod">Alt</button>
-    <button data-k="up">Up</button> <button data-k="down">Down</button> <button data-k="left">Left</button> <button data-k="right">Right</button>
-    <button data-k="del">Del</button> <button data-k="ins">Ins</button> <button data-k="home">Home</button> <button data-k="end">End</button> <button data-k="pgup">PgUp</button> <button data-k="pgdn">PgDn</button>
-    <button data-k="|">|</button> <button data-k="/">/</button> <button data-k="~">~</button> <button data-k="-">-</button> <button data-k="_">_</button> <button data-k="\">\</button>
-    <button data-k="fkeys">F1-F12</button> <button data-k="ctrlc">^C</button> <button data-k="ctrld">^D</button> <button data-k="ctrlz">^Z</button>
-    <button data-k="paste">Paste</button>
+    <button data-k="esc">Esc</button><button data-k="tab">Tab</button>
+    <button data-k="ctrl" class="mod">Strg</button><button data-k="alt" class="mod">Alt</button>
+    <button data-k="up" aria-label="Pfeil hoch">↑</button><button data-k="down" aria-label="Pfeil runter">↓</button><button data-k="left" aria-label="Pfeil links">←</button><button data-k="right" aria-label="Pfeil rechts">→</button>
+    <button data-k="home">Pos1</button><button data-k="end">Ende</button><button data-k="pgup">Bild↑</button><button data-k="pgdn">Bild↓</button><button data-k="del">Entf</button>
+    <button data-k="|">|</button><button data-k="/">/</button><button data-k="~">~</button><button data-k="-">-</button><button data-k="\">\</button>
+    <button data-k="fkeys">F1–F12</button><button data-k="ctrlc">^C</button><button data-k="ctrld">^D</button><button data-k="ctrlz">^Z</button>
+    <button data-k="paste">Einfügen</button>
   </div>
   <div id="fkeys" hidden></div>
 
-  <div id="statusbar">
-    <span id="st-state" class="grow">Ready</span>
-    <span id="st-host"></span>
+  <footer id="statusbar">
+    <span id="st-dot" class="dot"></span>
+    <span id="st-state" class="grow">Bereit</span>
+    <span id="st-host" class="mono"></span>
     <span id="st-up"></span>
-    <span id="st-size"></span>
-    <span id="st-lat">- ms</span>
-    <span id="st-lock"></span>
-  </div>
+    <span id="st-size" class="mono"></span>
+    <span id="st-lat" class="mono"></span>
+  </footer>
 </div>
 
+<!-- Menus (filled by app.js) -->
+<div class="menu" id="menu" role="menu" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+
 <!-- Dialogs -->
-<dialog id="dlg-connect">
+<dialog id="dlg-connect" class="dlg">
   <form method="dialog" id="connect-form" autocomplete="on">
-    <h2>New SSH connection</h2>
-    <fieldset><legend>Saved profiles</legend>
-      <select id="c-profile"></select>
-      <button type="button" id="c-prof-del">Delete</button>
-    </fieldset>
-    <fieldset><legend>Target</legend>
-      <p><label>Host / IP: <input id="c-host" name="host" autocomplete="off" spellcheck="false" required></label></p>
-      <p><label>Port: <input id="c-port" name="port" type="number" min="1" max="65535" value="22"></label></p>
-      <p><label>User: <input id="c-user" name="user" autocomplete="username" spellcheck="false" required></label></p>
-    </fieldset>
-    <fieldset><legend>Authentication</legend>
-      <p>
-        <label><input type="radio" name="auth" value="password" checked> Password</label>
-        <label><input type="radio" name="auth" value="key"> Private key</label>
-      </p>
-      <div id="c-auth-pw"><label>Password: <input id="c-pass" type="password" autocomplete="current-password"></label></div>
-      <div id="c-auth-key" hidden>
-        <p><textarea id="c-key" rows="5" cols="50" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></p>
-        <p><button type="button" id="c-key-file">Load file</button><input type="file" id="c-key-input" hidden> (not stored)</p>
-        <p><label>Passphrase: <input id="c-pp" type="password" autocomplete="off"></label></p>
+    <h2>Neue Verbindung</h2>
+    <div class="profiles" id="c-profiles" role="list" aria-label="Gespeicherte Verbindungen"></div>
+    <div class="grid3">
+      <label class="field host"><span>Host</span><input id="c-host" name="host" autocomplete="off" spellcheck="false" required></label>
+      <label class="field port"><span>Port</span><input id="c-port" name="port" type="number" min="1" max="65535" value="22"></label>
+      <label class="field"><span>Benutzer</span><input id="c-user" name="user" autocomplete="username" spellcheck="false" required></label>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Anmeldung">
+      <label><input type="radio" name="auth" value="password" checked><span>Passwort</span></label>
+      <label><input type="radio" name="auth" value="key"><span>Privater Schlüssel</span></label>
+    </div>
+    <label class="field" id="c-auth-pw"><span>Passwort</span><input id="c-pass" type="password" autocomplete="current-password"></label>
+    <div id="c-auth-key" class="stack" hidden>
+      <label class="field"><span>Privater Schlüssel <button type="button" class="linkbtn" id="c-key-file">Datei laden</button></span><textarea id="c-key" rows="4" spellcheck="false" class="mono" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></label>
+      <input type="file" id="c-key-input" hidden>
+      <label class="field"><span>Passphrase</span><input id="c-pp" type="password" autocomplete="off"></label>
+    </div>
+    <details class="more">
+      <summary>Weitere Optionen</summary>
+      <div class="stack">
+        <label class="field"><span>Nach dem Verbinden ausführen</span><input id="c-startup" autocomplete="off" spellcheck="false" placeholder="z. B. tmux attach || tmux" class="mono"></label>
+        <label class="check"><input type="checkbox" id="c-legacy"> Alte Algorithmen erlauben (unsicher, nur für sehr alte Geräte)</label>
+      </div>
+    </details>
+    <label class="check"><input type="checkbox" id="c-save"> Als Profil speichern (ohne Passwort und Schlüssel)</label>
+    <label class="field" id="c-name-row" hidden><span>Profilname</span><input id="c-name" autocomplete="off"></label>
+    <p class="err" id="c-err" role="alert"></p>
+    <p class="hint" id="c-status"></p>
+    <div class="actions"><button type="button" class="btn" id="c-cancel">Abbrechen</button><button type="submit" class="btn primary" id="c-go">Verbinden</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-hostkey" class="dlg">
+  <h2 id="hk-title">Unbekannter Server</h2>
+  <p id="hk-text"></p>
+  <p class="hint">Fingerabdruck (<span id="hk-alg"></span>)</p>
+  <pre class="fp" id="hk-fp"></pre>
+  <p id="hk-old" class="err" hidden>Bisher gespeichert:</p>
+  <pre class="fp warn" id="hk-oldfp" hidden></pre>
+  <label class="check"><input type="checkbox" id="hk-remember" checked> Schlüssel merken</label>
+  <div class="actions"><button class="btn" id="hk-no">Abbrechen</button><button class="btn primary" id="hk-yes">Vertrauen und verbinden</button></div>
+</dialog>
+
+<dialog id="dlg-kbd" class="dlg">
+  <form id="kbd-form" method="dialog" class="stack">
+    <h2 id="kbd-title">Weitere Anmeldung</h2>
+    <p id="kbd-instr"></p>
+    <div id="kbd-fields" class="stack"></div>
+    <div class="actions"><button type="button" class="btn" id="kbd-cancel">Abbrechen</button><button type="submit" class="btn primary">OK</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-share" class="dlg">
+  <form id="share-form" method="dialog">
+    <h2>Download-Link erstellen</h2>
+    <p class="share-what"><svg class="icon"><use href="#i-file"/></svg><b id="sh-name"></b><span id="sh-size" class="mono"></span></p>
+    <fieldset class="seg-group"><legend>Wie oft darf heruntergeladen werden?</legend>
+      <div class="seg" id="sh-max">
+        <label><input type="radio" name="sh-max" value="1"><span>1×</span></label>
+        <label><input type="radio" name="sh-max" value="3" checked><span>3×</span></label>
+        <label><input type="radio" name="sh-max" value="5"><span>5×</span></label>
+        <label><input type="radio" name="sh-max" value="10"><span>10×</span></label>
+        <label><input type="radio" name="sh-max" value="0"><span>Unbegrenzt</span></label>
       </div>
     </fieldset>
-    <fieldset><legend>Options</legend>
-      <p><label><input type="checkbox" id="c-save"> Save as profile (without password/key)</label></p>
-      <p id="c-name-row" hidden><label>Profile name: <input id="c-name" autocomplete="off"></label></p>
-      <p><label>Run after connect: <input id="c-startup" autocomplete="off" spellcheck="false" placeholder="optional, e.g. tmux attach || tmux"></label></p>
-      <p><label><input type="checkbox" id="c-legacy"> Allow legacy algorithms (insecure, only for very old devices)</label></p>
+    <fieldset class="seg-group"><legend>Wie lange gilt der Link?</legend>
+      <div class="seg" id="sh-hours">
+        <label><input type="radio" name="sh-hours" value="1"><span>1 Stunde</span></label>
+        <label><input type="radio" name="sh-hours" value="24"><span>1 Tag</span></label>
+        <label><input type="radio" name="sh-hours" value="168" checked><span>7 Tage</span></label>
+        <label><input type="radio" name="sh-hours" value="720"><span>30 Tage</span></label>
+        <label><input type="radio" name="sh-hours" value="0"><span>Immer</span></label>
+      </div>
     </fieldset>
-    <p class="err" id="c-err" role="alert"></p>
-    <p id="c-status"></p>
-    <div class="actions"><button type="button" id="c-cancel">Cancel</button><button type="submit" id="c-go">Connect</button></div>
+    <p class="hint" id="sh-note">Die Datei wird beim Erstellen kopiert. Der Link funktioniert also auch, wenn du nicht verbunden bist. Jeder gestartete Download zählt.</p>
+    <p class="err" id="sh-err" role="alert"></p>
+    <div class="actions"><button type="button" class="btn" id="sh-cancel">Abbrechen</button><button type="submit" class="btn ticket" id="sh-go"><svg class="icon"><use href="#i-ticket"/></svg>Link erstellen</button></div>
+  </form>
+  <div id="sh-result" hidden></div>
+</dialog>
+
+<dialog id="dlg-shares" class="dlg wide">
+  <div class="dlg-head"><h2>Download-Links</h2><button class="btn ghost icon-only" id="shs-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <div id="shs-list" class="tickets"></div>
+</dialog>
+
+<dialog id="dlg-settings" class="dlg">
+  <form method="dialog" class="stack">
+    <h2>Einstellungen</h2>
+    <div class="grid2">
+      <label class="field"><span>Farbschema</span><select id="o-theme"></select></label>
+      <label class="field"><span>Schrift</span><select id="o-font"></select></label>
+      <label class="field"><span>Schriftgröße (px)</span><input id="o-size" type="number" min="8" max="40"></label>
+      <label class="field"><span>Zeilenhöhe</span><input id="o-lh" type="number" min="1" max="1.6" step="0.05"></label>
+      <label class="field"><span>Cursor</span><select id="o-cursor"><option value="block">Block</option><option value="bar">Strich</option><option value="underline">Unterstrich</option></select></label>
+      <label class="field"><span>Verlauf (Zeilen)</span><input id="o-scroll" type="number" min="500" max="200000" step="500"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="o-blink"> Blinkender Cursor</label>
+    <label class="check"><input type="checkbox" id="o-webgl"> GPU-Darstellung (WebGL, schneller)</label>
+    <label class="check"><input type="checkbox" id="o-autocopy"> Markierten Text automatisch kopieren</label>
+    <label class="check"><input type="checkbox" id="o-rclick"> Rechtsklick fügt ein (wie PuTTY)</label>
+    <label class="check"><input type="checkbox" id="o-confirmpaste"> Vor dem Einfügen mehrerer Zeilen fragen</label>
+    <label class="check"><input type="checkbox" id="o-bell"> Signalton bei Glocke</label>
+    <label class="check"><input type="checkbox" id="o-optmeta"> Alt/Option sendet Escape (Meta)</label>
+    <div class="actions"><button id="o-reset" type="button" class="btn">Standard</button><button id="o-ok" value="ok" class="btn primary">Übernehmen</button></div>
   </form>
 </dialog>
 
-<dialog id="dlg-hostkey">
-  <h2 id="hk-title">Unknown server</h2>
-  <p id="hk-text"></p>
-  <p>Fingerprint (<span id="hk-alg"></span>):</p>
-  <pre class="fp" id="hk-fp"></pre>
-  <p id="hk-old" hidden>Previously stored:</p>
-  <pre class="fp" id="hk-oldfp" hidden></pre>
-  <p><label><input type="checkbox" id="hk-remember" checked> Remember this key</label></p>
-  <div class="actions"><button id="hk-no">Cancel</button><button id="hk-yes" class="primary">Trust and connect</button></div>
-</dialog>
-
-<dialog id="dlg-kbd">
-  <form id="kbd-form" method="dialog">
-    <h2 id="kbd-title">Additional authentication</h2>
-    <p id="kbd-instr"></p>
-    <div id="kbd-fields"></div>
-    <div class="actions"><button type="button" id="kbd-cancel">Cancel</button><button type="submit">OK</button></div>
-  </form>
-</dialog>
-
-<dialog id="dlg-settings">
-  <form method="dialog">
-    <h2>Settings</h2>
-    <fieldset><legend>Interface</legend>
-      <p><label>Theme: <select id="o-ui"><option value="auto">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label></p>
-    </fieldset>
-    <fieldset><legend>Terminal</legend>
-      <p><label>Color scheme: <select id="o-theme"></select></label></p>
-      <p><label>Font: <select id="o-font"></select></label></p>
-      <p><label>Font size: <input id="o-size" type="number" min="8" max="40"> px</label></p>
-      <p><label>Cursor: <select id="o-cursor"><option value="block">Block</option><option value="bar">Bar</option><option value="underline">Underline</option></select></label></p>
-      <p><label>Line height: <input id="o-lh" type="number" min="1" max="1.6" step="0.05"></label></p>
-      <p><label><input type="checkbox" id="o-blink"> Blinking cursor</label></p>
-      <p><label><input type="checkbox" id="o-webgl"> GPU rendering (WebGL, faster)</label></p>
-    </fieldset>
-    <fieldset><legend>Behavior</legend>
-      <p><label>Scrollback (lines): <input id="o-scroll" type="number" min="500" max="200000" step="500"></label></p>
-      <p><label><input type="checkbox" id="o-autocopy"> Copy selected text automatically</label></p>
-      <p><label><input type="checkbox" id="o-rclick"> Right click pastes (like PuTTY)</label></p>
-      <p><label><input type="checkbox" id="o-confirmpaste"> Ask before pasting multiple lines</label></p>
-      <p><label><input type="checkbox" id="o-bell"> Beep on bell</label></p>
-      <p><label><input type="checkbox" id="o-optmeta"> Alt/Option sends escape prefix (Meta)</label></p>
-    </fieldset>
-    <div class="actions"><button id="o-reset" type="button">Defaults</button><button id="o-ok" value="ok" class="primary">OK</button></div>
-  </form>
-</dialog>
-
-<dialog id="dlg-account" class="wide">
-  <h2>Account and security</h2>
-  <fieldset><legend>Open SSH sessions on the server</legend>
-    <div id="acc-sessions" class="tablebox"></div>
-  </fieldset>
-  <fieldset><legend>Known servers (host keys)</legend>
-    <div id="acc-hosts" class="tablebox"></div>
-  </fieldset>
-  <fieldset><legend>Change password</legend>
-    <form id="pw-form" autocomplete="off">
-      <p><label>Current: <input id="pw-cur" type="password" autocomplete="current-password" required></label></p>
-      <p><label>New: <input id="pw-new" type="password" autocomplete="new-password" minlength="12" required></label></p>
-      <p id="pw-totp-row" hidden><label>2FA code: <input id="pw-totp" inputmode="numeric" maxlength="7"></label></p>
-      <p id="pw-msg"></p>
-      <p><button type="submit">Change password</button></p>
+<dialog id="dlg-account" class="dlg wide">
+  <div class="dlg-head"><h2>Konto und Sicherheit</h2><button class="btn ghost icon-only" id="acc-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <section><h3>Offene SSH-Sitzungen</h3><div id="acc-sessions" class="tablebox"></div></section>
+  <section><h3>Bekannte Server</h3><div id="acc-hosts" class="tablebox"></div></section>
+  <section><h3>Passwort ändern</h3>
+    <form id="pw-form" autocomplete="off" class="grid2">
+      <label class="field"><span>Aktuelles Passwort</span><input id="pw-cur" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>Neues Passwort</span><input id="pw-new" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="field" id="pw-totp-row" hidden><span>Code aus der App</span><input id="pw-totp" inputmode="numeric" maxlength="7"></label>
+      <div class="row-end"><p id="pw-msg"></p><button type="submit" class="btn">Passwort ändern</button></div>
     </form>
-  </fieldset>
-  <fieldset><legend>Activity log</legend>
-    <div id="acc-audit" class="tablebox tall"></div>
-  </fieldset>
-  <div class="actions"><button id="acc-logout-all" class="danger">Log out everywhere and end all sessions</button><button id="acc-close" class="primary">Close</button></div>
+  </section>
+  <section><h3>Aktivität</h3><div id="acc-audit" class="tablebox tall"></div></section>
+  <div class="actions"><button id="acc-logout-all" class="btn danger">Überall abmelden und alle Sitzungen beenden</button></div>
 </dialog>
 
-<dialog id="dlg-help" class="wide">
-  <h2>Help</h2>
-  <h3>Keyboard</h3>
-  <ul>
-    <li>All keys are sent to the server: F1-F12 (also with Shift/Ctrl/Alt), arrows, Home/End, PgUp/PgDn, Ins/Del, Ctrl and Alt combinations, Esc, Tab.</li>
-    <li>Only these shortcuts belong to the web console: <kbd>Ctrl+Shift+C</kbd> / <kbd>V</kbd> copy / paste, <kbd>Ctrl+Shift+F</kbd> find, <kbd>Ctrl+Shift+N</kbd> new connection, <kbd>Ctrl+Shift+Left/Right</kbd> switch tab, <kbd>Ctrl+Shift++/-/0</kbd> font size.</li>
-    <li>Fullscreen (Chrome/Edge) enables keyboard lock: then <kbd>Ctrl+W</kbd>, <kbd>Ctrl+T</kbd>, <kbd>Ctrl+N</kbd>, <kbd>Ctrl+Tab</kbd> and <kbd>F11</kbd> are also sent to the server. Hold Esc for 2 seconds to leave fullscreen. Outside fullscreen a web page cannot capture these few browser keys.</li>
-    <li>On phones: the Keys button shows a bar with Esc, Tab, Ctrl, Alt, arrows, F1-F12 and more.</li>
-    <li>Selecting text copies it automatically, right click pastes (can be disabled in Settings).</li>
-  </ul>
-  <h3>Features</h3>
-  <ul>
-    <li>Quick connect in the header: type <code>user@host:port</code> and press Enter, then enter the password.</li>
-    <li>Tabs: double-click to rename, drag to reorder, middle-click to close. A bold tab name means new output arrived while the tab was in the background.</li>
-    <li>Snippets: saved commands you can send to the active terminal (stored on the server).</li>
-    <li>Profiles can run a startup command after connecting, for example <code>tmux attach || tmux</code>.</li>
-    <li>Files panel: filter, hidden files toggle, drag and drop upload, download (folders as tar.gz), rename, permissions, and an editor for text files up to 1 MB.</li>
-    <li>Settings: light/dark interface, terminal color schemes, line height, and a warning before pasting multiple lines.</li>
-  </ul>
-  <h3>Notes</h3>
-  <ul>
-    <li>Sessions keep running on the server for 30 minutes if the page is closed or the network drops. They reconnect when you open the page again.</li>
-    <li>Passwords and keys are never stored - only host, port and user if you save a profile.</li>
-    <li>Host keys are confirmed on first connect and remembered. A changed key triggers a warning.</li>
-  </ul>
-  <div class="actions"><button id="help-close" class="primary">Close</button></div>
+<dialog id="dlg-help" class="dlg wide">
+  <div class="dlg-head"><h2>Hilfe</h2><button class="btn ghost icon-only" id="help-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <div class="help">
+    <h3>Terminal</h3>
+    <ul>
+      <li>Alle Tasten gehen an den Server. Eigene Kürzel der Konsole: <kbd>Strg+Umschalt+C</kbd>/<kbd>V</kbd> kopieren und einfügen, <kbd>Strg+Umschalt+F</kbd> suchen, <kbd>Strg+Umschalt+N</kbd> neue Verbindung, <kbd>Strg+Umschalt+←/→</kbd> Sitzung wechseln, <kbd>Strg+Umschalt+ +/−/0</kbd> Schriftgröße.</li>
+      <li>Im Vollbild (Chrome, Edge) gehen auch <kbd>Strg+W</kbd>, <kbd>Strg+T</kbd> und <kbd>Strg+Tab</kbd> an den Server. Esc 2 Sekunden halten beendet das Vollbild.</li>
+      <li>Markieren kopiert, Rechtsklick fügt ein. Rechtsklick auf einen Reiter zeigt Umbenennen, Duplizieren und Neu verbinden.</li>
+      <li>Sitzungen laufen 30 Minuten weiter, wenn die Seite zu ist, und verbinden sich beim nächsten Öffnen wieder.</li>
+    </ul>
+    <h3>Dateien</h3>
+    <ul>
+      <li>Ordner mit einem Klick öffnen, Textdateien öffnen sich im Editor, Bilder in der Vorschau. Rechtsklick oder <kbd>⋯</kbd> zeigt alle Aktionen.</li>
+      <li>Tastatur: <kbd>↑</kbd><kbd>↓</kbd> wählen, <kbd>Enter</kbd> öffnen, <kbd>Rücktaste</kbd> nach oben, <kbd>Leertaste</kbd> markieren, <kbd>F2</kbd> umbenennen, <kbd>Entf</kbd> löschen, <kbd>Strg+A</kbd> alles.</li>
+      <li>Hochladen per Knopf oder durch Hineinziehen, auch ganze Ordner. Mehrere markierte Einträge werden als ein Archiv heruntergeladen.</li>
+      <li>Ausschneiden oder Kopieren, dann in einen anderen Ordner wechseln und „Hier einfügen“.</li>
+    </ul>
+    <h3>Download-Links</h3>
+    <p>„Download-Link erstellen“ kopiert die Datei (Ordner als Archiv) auf den Server. Andere Leute laden sie ohne Anmeldung, so oft und so lange du festlegst; danach wird die Kopie gelöscht. Unter „Links“ siehst du, wie oft jeder Link genutzt wurde, und kannst ihn jederzeit zurückziehen.</p>
+  </div>
 </dialog>
 
-<dialog id="dlg-snippets" class="wide">
-  <h2>Snippets</h2>
-  <p class="muted">Saved commands you can send to the active terminal. Stored on the server, never any passwords.</p>
+<dialog id="dlg-snippets" class="dlg wide">
+  <div class="dlg-head"><h2>Befehle</h2><button class="btn ghost icon-only" id="sn-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
   <div class="tablebox" id="sn-list"></div>
-  <fieldset style="margin-top:12px"><legend id="sn-legend">New snippet</legend>
-    <p><label>Name: <input id="sn-name" autocomplete="off" maxlength="60"></label></p>
-    <p><label>Command: <textarea id="sn-cmd" class="mono" rows="3" spellcheck="false" maxlength="4000"></textarea></label></p>
-    <p><label><input type="checkbox" id="sn-enter" checked> Press Enter after sending</label></p>
-    <div class="actions" style="margin-top:0"><button id="sn-clear" type="button">Clear form</button><button id="sn-save" type="button">Save snippet</button></div>
-  </fieldset>
-  <div class="actions"><button id="sn-delete" type="button" class="danger">Delete selected</button><button id="sn-run" type="button" class="primary">Run in active terminal</button><button id="sn-close" type="button">Close</button></div>
+  <div class="stack sn-form">
+    <label class="field"><span id="sn-legend">Neuer Befehl: Name</span><input id="sn-name" autocomplete="off" maxlength="60"></label>
+    <label class="field"><span>Befehl</span><textarea id="sn-cmd" class="mono" rows="3" spellcheck="false" maxlength="4000"></textarea></label>
+    <label class="check"><input type="checkbox" id="sn-enter" checked> Danach Enter drücken</label>
+  </div>
+  <div class="actions"><button id="sn-delete" type="button" class="btn danger">Löschen</button><button id="sn-clear" type="button" class="btn">Neu</button><button id="sn-save" type="button" class="btn">Speichern</button><button id="sn-run" type="button" class="btn primary">Im Terminal ausführen</button></div>
 </dialog>
 
-<dialog id="dlg-edit" class="huge">
-  <h2 id="ed-title">Edit file</h2>
-  <textarea id="ed-text" spellcheck="false" wrap="off"></textarea>
-  <p id="ed-msg" class="muted"></p>
-  <div class="actions"><button id="ed-close" type="button">Close</button><button id="ed-save" type="button" class="primary">Save (Ctrl+S)</button></div>
+<dialog id="dlg-edit" class="dlg huge">
+  <div class="dlg-head"><h2 id="ed-title" class="mono"></h2><span id="ed-msg" class="hint"></span></div>
+  <textarea id="ed-text" spellcheck="false" wrap="off" aria-label="Dateiinhalt"></textarea>
+  <div class="actions"><button id="ed-close" type="button" class="btn">Schließen</button><button id="ed-save" type="button" class="btn primary">Speichern <kbd>Strg+S</kbd></button></div>
 </dialog>
 
-<dialog id="dlg-prompt">
-  <form method="dialog" id="prompt-form">
+<dialog id="dlg-view" class="dlg huge view">
+  <div class="dlg-head"><h2 id="vw-title"></h2><button class="btn ghost icon-only" id="vw-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <div class="vw-stage"><img id="vw-img" alt=""></div>
+  <div class="actions"><button class="btn" id="vw-dl"><svg class="icon"><use href="#i-download"/></svg>Herunterladen</button><button class="btn ticket" id="vw-share"><svg class="icon"><use href="#i-ticket"/></svg>Link teilen</button></div>
+</dialog>
+
+<dialog id="dlg-prompt" class="dlg narrow">
+  <form method="dialog" id="prompt-form" class="stack">
     <h2 id="pr-title"></h2>
     <p id="pr-text"></p>
-    <p><input id="pr-input" autocomplete="off" spellcheck="false"></p>
-    <div class="actions"><button type="button" id="pr-cancel">Cancel</button><button type="submit">OK</button></div>
+    <input id="pr-input" autocomplete="off" spellcheck="false">
+    <div class="actions"><button type="button" class="btn" id="pr-cancel">Abbrechen</button><button type="submit" class="btn primary" id="pr-ok">OK</button></div>
   </form>
 </dialog>
 
