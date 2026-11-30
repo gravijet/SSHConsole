@@ -11,6 +11,7 @@ const sec = require('./lib/security');
 const { SshManager } = require('./lib/ssh');
 const sftpRouter = require('./lib/sftp');
 const { Shares } = require('./lib/shares');
+const { Inbox } = require('./lib/inbox');
 
 const PORT = Number(process.env.PORT || 3099);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -27,6 +28,7 @@ if (!ALLOWED_EMAIL) { console.error('ALLOWED_EMAIL is required'); process.exit(1
 const store = new Store(DATA_DIR);
 const manager = new SshManager(store);
 const shares = new Shares(store, DATA_DIR, PUBLIC_ORIGIN);
+const inbox = new Inbox(store, DATA_DIR, PUBLIC_ORIGIN);
 const SETUP_FILE = path.join(DATA_DIR, 'setup-code.txt');
 
 let setupCode = null;
@@ -84,7 +86,7 @@ const needTotp = (req) => clientCountry(req) !== HOME_COUNTRY;
 setInterval(() => {
   const now = Date.now();
   for (const [t, s] of webSessions) if (now - s.last > SESSION_IDLE || now - s.created > SESSION_MAX) webSessions.delete(t);
-  loginLimiter.sweep(); shareLimiter.sweep(); pendingSetup.forEach((v, k) => { if (now - v.created > 10 * 60 * 1000) pendingSetup.delete(k); });
+  loginLimiter.sweep(); shareLimiter.sweep(); pwLimiter.sweep(); pendingSetup.forEach((v, k) => { if (now - v.created > 10 * 60 * 1000) pendingSetup.delete(k); });
 }, 60000).unref();
 
 // ---------- limits ----------
@@ -274,55 +276,127 @@ app.delete('/api/sessions/:id', requireAuth, (req, res) => { const s = manager.g
 // ----- share links (management) -----
 app.get('/api/shares', requireAuth, (req, res) => res.json(shares.list.map(s => shares.view(s))));
 app.post('/api/shares/:id/revoke', requireAuth, (req, res) => { if (!shares.revoke(req.params.id)) return res.status(404).json({ error: 'Link nicht gefunden' }); store.audit('share-revoke', clientIp(req), req.params.id.slice(0, 6)); res.json(shares.view(shares.find(req.params.id))); });
+app.patch('/api/shares/:id', requireAuth, json, async (req, res) => {
+  try {
+    const b = req.body || {}, ch = {};
+    if (b.max !== undefined) ch.max = Math.max(0, Math.min(100000, Number(b.max) | 0));
+    if (b.hours !== undefined) ch.hours = Math.max(0, Math.min(24 * 3650, Number(b.hours) || 0));
+    if (b.password !== undefined) ch.pw = b.password ? await sec.hashPassword(String(b.password).slice(0, 256)) : null;
+    const s = shares.update(req.params.id, ch); if (!s) return res.status(404).json({ error: 'Link nicht gefunden' });
+    store.audit('share-edit', clientIp(req), s.name); res.json(shares.view(s));
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 app.delete('/api/shares/:id', requireAuth, (req, res) => { shares.remove(req.params.id); res.json({ ok: true }); });
 
-app.use('/api/sftp', requireAuth, (req, res, next) => { if (req.method === 'POST' && /\/share$/.test(req.path)) store.audit('share-create', clientIp(req)); next(); }, sftpRouter(manager, shares));
+app.get('/api/inbox', requireAuth, (req, res) => res.json(inbox.list.map(l => inbox.view(l))));
+app.post('/api/inbox', requireAuth, json, (req, res) => {
+  const b = req.body || {};
+  const l = inbox.create({ label: b.label, mb: Math.max(1, Math.min(4096, Number(b.mb) | 0 || 1024)), hours: Math.max(0, Math.min(24 * 3650, Number(b.hours) || 0)) });
+  store.audit('inbox-create', clientIp(req), l.label); res.json(inbox.view(l));
+});
+app.post('/api/inbox/:id/close', requireAuth, (req, res) => { if (!inbox.close(req.params.id)) return res.status(404).json({ error: 'Link nicht gefunden' }); res.json(inbox.view(inbox.find(req.params.id))); });
+app.delete('/api/inbox/:id', requireAuth, (req, res) => { inbox.remove(req.params.id); res.json({ ok: true }); });
+app.delete('/api/inbox/:id/:fid', requireAuth, (req, res) => { inbox.removeFile(req.params.id, req.params.fid); res.json({ ok: true }); });
+app.get('/api/inbox/:id/:fid', requireAuth, (req, res) => {
+  const l = inbox.find(req.params.id), f = l && l.files.find(x => x.id === req.params.fid);
+  if (!f) return res.status(404).json({ error: 'Datei nicht gefunden' });
+  res.setHeader('Content-Type', 'application/octet-stream'); res.setHeader('Content-Disposition', disposition(f.name)); res.setHeader('Content-Length', f.size);
+  fs.createReadStream(inbox.path(l, f)).on('error', () => res.destroy()).pipe(res);
+});
+
+app.use('/api/sftp', requireAuth, (req, res, next) => { if (req.method === 'POST' && /\/share$/.test(req.path)) store.audit('share-create', clientIp(req)); next(); }, sftpRouter(manager, shares, inbox));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
-// ----- share links (public, no login) -----
-const shareLimiter = new sec.FailureLimiter({ max: 30, windowMs: 10 * 60 * 1000, blockMs: 30 * 60 * 1000 });
+// ----- public links (no login) -----
+const shareLimiter = new sec.FailureLimiter({ max: 30, windowMs: 10 * 60 * 1000, blockMs: 30 * 60 * 1000 });   // unknown tokens
+const pwLimiter = new sec.FailureLimiter({ max: 8, windowMs: 15 * 60 * 1000, blockMs: 30 * 60 * 1000 });       // wrong link passwords
+// Link previews (messengers, social sites, crawlers) must not use up a download.
+const PREVIEW_BOT = /bot\b|bot\/|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skypeuripreview|linkedin|embedly|vkshare|pinterest|iframely|mattermost|nextcloud|redditbot|bingpreview|quora|outbrain|google-safety/i;
+const ENDED = { used: 'Alle Downloads dieses Links sind aufgebraucht.', expired: 'Dieser Link ist abgelaufen.', revoked: 'Dieser Link wurde zurückgezogen.', open: 'Die Datei ist nicht mehr verfügbar.' };
 const htmlEsc = (v) => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtBytes = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1).replace('.', ',') + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : (n / 1073741824).toFixed(2).replace('.', ',') + ' GB';
-const fmtWhen = (ts) => new Date(ts).toLocaleString('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const SHARE_PAGE = fs.readFileSync(path.join(__dirname, 'views', 'share.html'), 'utf8');
-function sharePage(res, status, s) {
-  const st = s ? shares.status(s) : 'missing';
-  const open = st === 'open' && s.stored;
-  const left = s && s.max ? Math.max(0, s.max - s.downloads) : null;
-  const msg = { missing: 'Diesen Link gibt es nicht (mehr).', used: 'Alle Downloads dieses Links sind aufgebraucht.', expired: 'Dieser Link ist abgelaufen.', revoked: 'Dieser Link wurde zurückgezogen.', open: 'Die Datei ist nicht mehr verfügbar.' }[st];
-  const vars = {
-    TITLE: htmlEsc(s && open ? s.name : 'Link nicht verfügbar'), NAME: htmlEsc(s ? s.name : 'Link nicht verfügbar'), SIZE: s ? fmtBytes(s.size) : '',
-    STATE: open ? 'open' : 'closed', MSG: open ? '' : htmlEsc(msg), MAX: s && s.max ? s.max : 0, LEFT: left == null ? -1 : left, LEFTTXT: left == null ? '∞' : left,
-    EXPIRES: !s ? '' : s.expires ? (open ? 'gültig bis ' : 'war gültig bis ') + htmlEsc(fmtWhen(s.expires)) : 'ohne Ablaufdatum', ID: s ? htmlEsc(s.id) : '', KIND: !s ? 'Freigabe' : s.folder ? 'Ordner als Archiv' : 'Datei',
-  };
-  res.status(status).setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('X-Robots-Tag', 'noindex, nofollow'); res.setHeader('Cache-Control', 'no-store');
-  res.end(SHARE_PAGE.replace(/\{\{(\w+)\}\}/g, (m, k) => k in vars ? String(vars[k]) : m));
-}
-function shareGuard(req, res) {
-  const ip = clientIp(req);
-  if (shareLimiter.blockedFor(ip) > 0) { res.status(429).type('text').send('Zu viele Anfragen, bitte später erneut.'); return null; }
-  const s = shares.find(String(req.params.id));
-  if (!s) shareLimiter.fail(ip);
-  return { s };
-}
-app.get('/s/:id', (req, res) => {
-  const g = shareGuard(req, res); if (!g) return;
-  sharePage(res, g.s && shares.status(g.s) === 'open' && g.s.stored ? 200 : g.s ? 410 : 404, g.s);
-});
-app.get('/s/:id/dl', (req, res) => {
-  const g = shareGuard(req, res); if (!g) return;
-  const s = g.s && shares.claim(g.s.id);
-  if (!s) return sharePage(res, g.s ? 410 : 404, g.s);
-  store.audit('share-download', clientIp(req), `${s.name} (${s.downloads}${s.max ? '/' + s.max : ''})`);
-  const disp = `attachment; filename="${s.name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(s.name)}`;
-  res.setHeader('Content-Type', s.folder ? 'application/gzip' : 'application/octet-stream');
-  res.setHeader('Content-Disposition', disp); res.setHeader('Content-Length', s.size);
+const disposition = (n) => `attachment; filename="${n.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(n)}`;
+function plain(res, status, msg) {
+  res.status(status).setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  const rs = fs.createReadStream(shares.file(s));
+  res.end(msg + '\n');
+}
+function basicPassword(req) {
+  const m = /^Basic\s+([A-Za-z0-9+/=]+)$/i.exec(String(req.headers.authorization || '')); if (!m) return null;
+  const s = Buffer.from(m[1], 'base64').toString('utf8'); const i = s.indexOf(':');
+  return (i < 0 ? s : s.slice(i + 1)).slice(0, 256);
+}
+function parseRange(h, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(h || '').trim()); if (!m || (!m[1] && !m[2]) || !size) return { start: 0, end: size - 1, partial: false };
+  let start, end = size - 1;
+  if (m[1]) { start = +m[1]; if (m[2]) end = Math.min(+m[2], size - 1); } else start = Math.max(0, size - +m[2]);
+  if (start > end) return null;
+  return { start, end, partial: start > 0 || end < size - 1 };
+}
+
+// GET /s/<id>[/<name>] downloads immediately. HEAD and link previews never count; a broken download resumes via Range.
+async function serveShare(req, res) {
+  const ip = clientIp(req);
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (shareLimiter.blockedFor(ip) > 0) return plain(res, 429, 'Zu viele Anfragen, bitte später erneut versuchen.');
+  const s = shares.find(String(req.params.id));
+  if (!s) { shareLimiter.fail(ip); return plain(res, 404, 'Diesen Link gibt es nicht.'); }
+  if (PREVIEW_BOT.test(String(req.headers['user-agent'] || ''))) return plain(res, 403, 'Download-Link. Zum Herunterladen im Browser öffnen.');
+  const range = parseRange(req.headers.range, s.size);
+  if (!range) { res.setHeader('Content-Range', `bytes */${s.size}`); return plain(res, 416, 'Ungültiger Bereich'); }
+  const resume = range.start > 0 && shares.mayResume(s, ip);
+  const st = shares.status(s);
+  if (!s.stored || (st !== 'open' && !resume)) return plain(res, 410, ENDED[st]);
+  if (s.pw) {
+    const key = ip + ' ' + s.id;
+    if (pwLimiter.blockedFor(key) > 0) return plain(res, 429, 'Zu viele falsche Passwörter, bitte später erneut versuchen.');
+    const pw = basicPassword(req);
+    if (pw == null || !await sec.verifyPassword(pw, s.pw)) {
+      if (pw != null) { pwLimiter.fail(key); store.audit('share-pw-fail', ip, s.name); }
+      res.setHeader('WWW-Authenticate', 'Basic realm="Passwort fuer diesen Download (Benutzername egal)", charset="UTF-8"');
+      return plain(res, 401, 'Für diesen Download ist ein Passwort nötig.');
+    }
+  }
+  res.setHeader('Content-Type', s.folder ? 'application/gzip' : 'application/octet-stream');
+  res.setHeader('Content-Disposition', disposition(s.name));
+  res.setHeader('Accept-Ranges', 'bytes'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Content-Length', range.end - range.start + 1);
+  if (range.partial) { res.status(206); res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${s.size}`); }
+  if (req.method === 'HEAD') return res.end();
+  const held = resume ? shares.hold(s) : shares.claim(s.id, ip);
+  if (!held) { res.removeHeader('Content-Disposition'); res.removeHeader('Content-Range'); res.removeHeader('Content-Length'); return plain(res, 410, ENDED[shares.status(s)]); }
+  if (!resume) store.audit('share-download', ip, `${s.name} (${s.downloads}${s.max ? '/' + s.max : ''})`);
+  const rs = fs.createReadStream(shares.file(s), { start: range.start, end: range.end });
   let ended = false; const end = () => { if (!ended) { ended = true; shares.done(s); } };
   rs.on('error', () => { res.destroy(); end(); }); res.on('close', () => { rs.destroy(); end(); });
   rs.pipe(res);
+}
+app.get('/s/:id', serveShare);
+app.get('/s/:id/:name', serveShare);
+
+// Upload links: a bare page with a file picker; chunks go to /u/<id>/put.
+const UPLOAD_PAGE = fs.readFileSync(path.join(__dirname, 'views', 'upload.html'), 'utf8');
+function inboxGuard(req, res) {
+  const ip = clientIp(req);
+  if (shareLimiter.blockedFor(ip) > 0) { plain(res, 429, 'Zu viele Anfragen, bitte später erneut versuchen.'); return null; }
+  const l = inbox.find(String(req.params.id));
+  if (!l) { shareLimiter.fail(ip); plain(res, 404, 'Diesen Link gibt es nicht.'); return null; }
+  if (!inbox.open(l)) { plain(res, 410, 'Dieser Upload-Link ist geschlossen oder abgelaufen.'); return null; }
+  return l;
+}
+app.get('/u/:id', (req, res) => {
+  const l = inboxGuard(req, res); if (!l) return;
+  const left = l.max - inbox.used(l);
+  const vars = { LABEL: htmlEsc(l.label || 'Dateien hochladen'), LEFT: Math.floor(left / 1048576), UNTIL: l.expires ? 'bis ' + htmlEsc(new Date(l.expires).toLocaleString('de-AT', { timeZone: 'Europe/Vienna', dateStyle: 'medium', timeStyle: 'short' })) : 'ohne Ablaufdatum' };
+  res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.end(UPLOAD_PAGE.replace(/\{\{(\w+)\}\}/g, (m, k) => k in vars ? String(vars[k]) : m));
+});
+app.post('/u/:id/put', requireOrigin, express.raw({ type: () => true, limit: 9 * 1024 * 1024 }), async (req, res) => {
+  const l = inboxGuard(req, res); if (!l) return;
+  try {
+    const f = await inbox.put(l, { fid: String(req.query.fid || ''), name: req.query.name, off: req.query.off, last: req.query.last === '1', body: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), ip: clientIp(req) });
+    if (f.done) store.audit('inbox-upload', clientIp(req), `${f.name} (${f.size} B)`);
+    res.json({ fid: f.id, size: f.size });
+  } catch (e) { res.status(e.status || 400).json({ error: e.message, have: e.have }); }
 });
 
 // ----- static -----

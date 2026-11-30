@@ -7,7 +7,6 @@
 <meta name="theme-color" content="#ffffff">
 <title>SSH Console</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='5' width='28' height='22' rx='5' fill='%232347c5'/%3E%3Cpath d='M9 12l4 4-4 4M16 21h7' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/style.css">
@@ -131,12 +130,14 @@
         <button class="btn ghost icon-only" data-act="sftp" title="Schließen" aria-label="Dateien schließen"><svg class="icon"><use href="#i-x"/></svg></button>
       </div>
       <div class="f-tools">
-        <label class="f-filter"><svg class="icon"><use href="#i-search"/></svg><input id="sf-filter" type="search" placeholder="In diesem Ordner filtern" autocomplete="off" spellcheck="false" aria-label="Filtern"></label>
+        <label class="f-filter"><svg class="icon"><use href="#i-search"/></svg><input id="sf-filter" type="search" placeholder="Filter (Enter: suchen)" autocomplete="off" spellcheck="false" aria-label="Filtern oder suchen"></label>
+        <button class="btn" id="sf-search" title="In allen Unterordnern suchen">Suchen</button>
         <button class="btn icon-only" id="sf-hidden" aria-pressed="false" title="Versteckte Dateien zeigen" aria-label="Versteckte Dateien zeigen"><svg class="icon"><use href="#i-eye"/></svg></button>
         <button class="btn icon-only" id="sf-new" title="Neu" aria-label="Neuer Ordner oder neue Datei" aria-haspopup="menu"><svg class="icon"><use href="#i-plus"/></svg></button>
         <button class="btn primary" id="sf-upload"><svg class="icon"><use href="#i-upload"/></svg>Hochladen</button>
         <input type="file" id="sf-file" multiple hidden>
       </div>
+      <div class="f-search" id="sf-searchbar" hidden><span id="sf-search-text" class="grow"></span><button class="btn" id="sf-search-close">Suche beenden</button></div>
       <div class="f-list" id="sf-list" role="grid" aria-label="Ordnerinhalt" tabindex="0"></div>
       <div class="f-bar f-clip" id="sf-clipbar" hidden>
         <span id="sf-clip-text"></span>
@@ -148,6 +149,8 @@
         <span id="sf-sel-text"></span>
         <span class="grow"></span>
         <button class="btn ghost icon-only" data-bulk="download" title="Herunterladen" aria-label="Herunterladen"><svg class="icon"><use href="#i-download"/></svg></button>
+        <button class="btn ghost icon-only" data-bulk="share" title="Download-Link für Auswahl" aria-label="Download-Link für Auswahl"><svg class="icon"><use href="#i-link"/></svg></button>
+        <button class="btn ghost icon-only" data-bulk="archive" title="Als Archiv packen" aria-label="Als Archiv packen"><svg class="icon"><use href="#i-archive"/></svg></button>
         <button class="btn ghost icon-only" data-bulk="cut" title="Ausschneiden" aria-label="Ausschneiden"><svg class="icon"><use href="#i-cut"/></svg></button>
         <button class="btn ghost icon-only" data-bulk="copy" title="Kopieren" aria-label="Kopieren"><svg class="icon"><use href="#i-copy"/></svg></button>
         <button class="btn ghost icon-only danger" data-bulk="delete" title="Löschen" aria-label="Löschen"><svg class="icon"><use href="#i-trash"/></svg></button>
@@ -238,37 +241,47 @@
 </dialog>
 
 <dialog id="dlg-share" class="dlg">
-  <form id="share-form" method="dialog">
-    <h2>Download-Link erstellen</h2>
-    <p class="share-what"><svg class="icon"><use href="#i-file"/></svg><b id="sh-name"></b><span id="sh-size" class="mono"></span></p>
-    <fieldset class="seg-group"><legend>Wie oft darf heruntergeladen werden?</legend>
-      <div class="seg" id="sh-max">
-        <label><input type="radio" name="sh-max" value="1"><span>1×</span></label>
-        <label><input type="radio" name="sh-max" value="3" checked><span>3×</span></label>
-        <label><input type="radio" name="sh-max" value="5"><span>5×</span></label>
-        <label><input type="radio" name="sh-max" value="10"><span>10×</span></label>
-        <label><input type="radio" name="sh-max" value="0"><span>Unbegrenzt</span></label>
-      </div>
-    </fieldset>
-    <fieldset class="seg-group"><legend>Wie lange gilt der Link?</legend>
-      <div class="seg" id="sh-hours">
-        <label><input type="radio" name="sh-hours" value="1"><span>1 Stunde</span></label>
-        <label><input type="radio" name="sh-hours" value="24"><span>1 Tag</span></label>
-        <label><input type="radio" name="sh-hours" value="168" checked><span>7 Tage</span></label>
-        <label><input type="radio" name="sh-hours" value="720"><span>30 Tage</span></label>
-        <label><input type="radio" name="sh-hours" value="0"><span>Immer</span></label>
-      </div>
-    </fieldset>
-    <p class="hint" id="sh-note">Die Datei wird beim Erstellen kopiert. Der Link funktioniert also auch, wenn du nicht verbunden bist. Jeder gestartete Download zählt.</p>
+  <form id="share-form" method="dialog" class="stack">
+    <h2 id="sh-title">Download-Link erstellen</h2>
+    <p><b id="sh-name"></b> <span id="sh-size" class="hint"></span></p>
+    <div class="formrow">
+      <label class="field"><span>Max. Downloads (0 = unbegrenzt)</span><input id="sh-max" type="number" min="0" max="100000" value="3"></label>
+      <label class="field"><span>Gültig</span><select id="sh-hours">
+        <option value="keep" hidden>unverändert</option><option value="1">1 Stunde</option><option value="24">1 Tag</option><option value="168" selected>7 Tage</option>
+        <option value="720">30 Tage</option><option value="2160">90 Tage</option><option value="8760">1 Jahr</option><option value="0">unbegrenzt</option></select></label>
+    </div>
+    <label class="field"><span id="sh-pw-label">Passwort (optional)</span><input id="sh-pw" type="text" autocomplete="off" spellcheck="false" maxlength="256"></label>
+    <label class="check" id="sh-pw-del-row" hidden><input type="checkbox" id="sh-pw-del"> Passwort entfernen</label>
+    <p class="hint">Der Link lädt die Datei sofort herunter. Vorschauen in Messengern zählen nicht als Download, abgebrochene Downloads können fortgesetzt werden.</p>
     <p class="err" id="sh-err" role="alert"></p>
-    <div class="actions"><button type="button" class="btn" id="sh-cancel">Abbrechen</button><button type="submit" class="btn ticket" id="sh-go"><svg class="icon"><use href="#i-ticket"/></svg>Link erstellen</button></div>
+    <div class="actions"><button type="button" class="btn" id="sh-cancel">Abbrechen</button><button type="submit" class="btn primary" id="sh-go">Link erstellen</button></div>
   </form>
-  <div id="sh-result" hidden></div>
+  <div id="sh-result" class="stack" hidden>
+    <h2>Link erstellt</h2>
+    <p id="sh-copied" class="ok"></p>
+    <input id="sh-url" readonly aria-label="Link">
+    <div class="actions"><button class="btn" id="sh-copy">Kopieren</button><button class="btn primary" id="sh-done">Fertig</button></div>
+  </div>
 </dialog>
 
-<dialog id="dlg-shares" class="dlg wide">
-  <div class="dlg-head"><h2>Download-Links</h2><button class="btn ghost icon-only" id="shs-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
-  <div id="shs-list" class="tickets"></div>
+<dialog id="dlg-shares" class="dlg huge">
+  <div class="dlg-head"><h2>Links</h2><button class="btn ghost icon-only" id="shs-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <h3>Download-Links</h3>
+  <div id="shs-list"></div>
+  <h3>Upload-Links (andere laden Dateien zu dir hoch)</h3>
+  <form id="in-form" class="formrow" autocomplete="off">
+    <label class="field"><span>Titel auf der Seite</span><input id="in-label" maxlength="120" placeholder="Dateien hochladen"></label>
+    <label class="field"><span>Max. MB</span><input id="in-mb" type="number" min="1" max="4096" value="1024"></label>
+    <label class="field"><span>Gültig</span><select id="in-hours"><option value="24">1 Tag</option><option value="168" selected>7 Tage</option><option value="720">30 Tage</option><option value="0">unbegrenzt</option></select></label>
+    <button class="btn primary" id="in-go">Upload-Link erstellen</button>
+  </form>
+  <div id="in-list"></div>
+</dialog>
+
+<dialog id="dlg-info" class="dlg wide">
+  <div class="dlg-head"><h2 id="info-title"></h2><button class="btn ghost icon-only" id="info-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <table class="ltab" id="info-tbl"></table>
+  <div class="actions"><button class="btn" id="info-size">Größe berechnen</button><button class="btn" id="info-hash">SHA-256 berechnen</button></div>
 </dialog>
 
 <dialog id="dlg-settings" class="dlg">
@@ -326,8 +339,12 @@
       <li>Hochladen per Knopf oder durch Hineinziehen, auch ganze Ordner. Mehrere markierte Einträge werden als ein Archiv heruntergeladen.</li>
       <li>Ausschneiden oder Kopieren, dann in einen anderen Ordner wechseln und „Hier einfügen“.</li>
     </ul>
-    <h3>Download-Links</h3>
-    <p>„Download-Link erstellen“ kopiert die Datei (Ordner als Archiv) auf den Server. Andere Leute laden sie ohne Anmeldung, so oft und so lange du festlegst; danach wird die Kopie gelöscht. Unter „Links“ siehst du, wie oft jeder Link genutzt wurde, und kannst ihn jederzeit zurückziehen.</p>
+    <h3>Links</h3>
+    <ul>
+      <li>Download-Link: lädt die Datei sofort herunter, ohne Zwischenseite. Anzahl, Gültigkeit und Passwort sind einstellbar und später änderbar. Ordner und Auswahl werden als .tar.gz verpackt.</li>
+      <li>Upload-Link: andere laden über eine einfache Seite Dateien zu dir hoch. Unter „Links“ kannst du sie herunterladen oder direkt in den offenen Ordner übernehmen.</li>
+      <li>Suche: Text ins Filterfeld, Enter sucht in allen Unterordnern (auch mit * und ?).</li>
+    </ul>
   </div>
 </dialog>
 

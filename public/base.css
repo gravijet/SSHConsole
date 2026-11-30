@@ -1,115 +1,49 @@
-/* Shared by the console and the public share page. Concept: a cloakroom for files.
-   Things are checked in over SSH; a share link is a ticket with one tear-off stub per allowed download. */
-@font-face { font-family: 'Archivo'; src: url(/fonts/archivo.woff2) format('woff2-variations'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-@font-face { font-family: 'Red Hat Mono'; src: url(/fonts/redhatmono.woff2) format('woff2-variations'); font-weight: 300 700; font-display: swap; }
-
+/* Plain, functional styling. No custom fonts, no animation. */
 :root {
-  /* palette "Garderobe" */
-  --marke: #e0531f;      /* cloakroom ticket vermilion: share links */
-  --marke-ink: #b23a0a;
-  --marke-soft: #ffe7dd;
-  --kabel: #2347c5;      /* network cable blue: primary actions, focus */
-  --kabel-deep: #1a3597;
-  --kabel-soft: #e4ebff;
-  --quittung: #f2c230;   /* receipt-roll yellow: folders, selection */
-  --quittung-soft: #fff1c4;
-  --quittung-ink: #7a5d00;
-  --schluessel: #0f8a74; /* key-tag green: live, success, code */
-  --schluessel-soft: #d5f6ee;
-  --stempel: #8a3ab9;    /* rubber-stamp violet: images, media */
-  --stempel-soft: #f1e4fb;
-  --fehler: #c0263a;     /* errors and destructive actions */
-  --fehler-soft: #fde4e7;
-
-  --paper: #ffffff;
-  --wash: #f3f5fa;
-  --wash-2: #e8ecf5;
-  --line: #d8dde9;
-  --line-strong: #b9c0d0;
-  --ink: #141a2a;
-  --ink-2: #4b5266;
-  --ink-3: #646b7e;
-
-  --sans: 'Archivo', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'Red Hat Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-
-  --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
-  --shadow-pop: 0 1px 2px rgb(20 26 42 / .08), 0 10px 30px -6px rgb(20 26 42 / .22);
-
-  /* motion personality "clockwork": decisive, short, printed in steps */
-  --ease: cubic-bezier(.3, 0, .1, 1);
-  --ease-in: cubic-bezier(.5, 0, .9, .3);
-  --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 20.6%, 1.043 24.3%, 1.035 28.4%, 1.007 36%, .998 42.5%, 1.001 63.1%, 1);
-  --t-press: 90ms; --t-fast: 140ms; --t-med: 220ms; --t-slow: 340ms; --t-print: 620ms;
+  --marke: #0645ad; --marke-ink: #0645ad; --marke-soft: #eef3ff;
+  --kabel: #0645ad; --kabel-deep: #043a8f; --kabel-soft: #eef3ff;
+  --quittung: #888; --quittung-soft: #e8f0fe; --quittung-ink: #333;
+  --schluessel: #1a7f37; --schluessel-soft: #e6f4ea;
+  --stempel: #555; --stempel-soft: #eee;
+  --fehler: #c00; --fehler-soft: #fde8e8;
+  --paper: #fff; --wash: #f4f4f4; --wash-2: #e6e6e6; --line: #ccc; --line-strong: #999;
+  --ink: #000; --ink-2: #444; --ink-3: #666;
+  --sans: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+  --r-sm: 3px; --r-md: 3px; --r-lg: 4px;
+  --shadow-pop: 0 2px 8px rgb(0 0 0 / .25);
+  --ease: linear; --ease-in: linear; --spring: linear;
+  --t-press: 0ms; --t-fast: 0ms; --t-med: 0ms; --t-slow: 0ms; --t-print: 0ms;
   color-scheme: light;
-  interpolate-size: allow-keywords;
 }
-@media (prefers-reduced-motion: reduce) {
-  :root { --t-press: 0ms; --t-fast: 0ms; --t-med: 120ms; --t-slow: 140ms; --t-print: 160ms; }
-}
-
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; animation: none !important; transition: none !important; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-body { font: 400 14px/1.45 var(--sans); background: var(--wash); color: var(--ink); -webkit-font-smoothing: antialiased; }
-h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+body { font: 14px/1.4 var(--sans); background: #fff; color: #000; }
+h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.2; }
 p { margin: 0; }
 a { color: var(--kabel); }
 code, kbd, pre, .mono { font-family: var(--mono); font-size: .92em; }
-kbd { border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--paper); white-space: nowrap; }
-.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-
-/* buttons */
+kbd { border: 1px solid #aaa; border-radius: 3px; padding: 0 4px; background: #f8f8f8; white-space: nowrap; }
+.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 0 13px;
-  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); color: var(--ink);
-  font-weight: 560; cursor: pointer; white-space: nowrap; touch-action: manipulation; text-decoration: none;
-  transition: transform var(--t-press) var(--ease), background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 0 10px;
+  border: 1px solid #aaa; border-radius: 3px; background: #f4f4f4; color: #000; cursor: pointer; white-space: nowrap; text-decoration: none;
 }
-.btn:active:not(:disabled) { transform: scale(.97); }
-.btn:disabled { opacity: .45; cursor: default; }
-@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--wash); border-color: var(--line-strong); } }
+.btn:hover:not(:disabled) { background: #e6e6e6; }
+.btn:disabled { opacity: .5; cursor: default; }
 .btn.primary { background: var(--kabel); border-color: var(--kabel); color: #fff; }
-@media (hover: hover) { .btn.primary:hover:not(:disabled) { background: var(--kabel-deep); border-color: var(--kabel-deep); } }
-.btn.ticket { background: var(--marke); border-color: var(--marke); color: #1d0b03; }
-@media (hover: hover) { .btn.ticket:hover:not(:disabled) { background: #c94612; border-color: #c94612; color: #fff; } }
+.btn.ticket { background: #f4f4f4; }
 .btn.danger { color: var(--fehler); }
 .btn.danger.fill { background: var(--fehler); border-color: var(--fehler); color: #fff; }
-@media (hover: hover) { .btn.danger:hover:not(:disabled) { background: var(--fehler-soft); border-color: var(--fehler); } .btn.danger.fill:hover:not(:disabled) { background: #a31d30; } }
 .btn.ghost { border-color: transparent; background: transparent; }
-.btn.icon-only { width: 34px; padding: 0; }
-.btn.busy { position: relative; color: transparent !important; pointer-events: none; }
-.btn.busy::after { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-color: #fff #fff4 #fff4 #fff4; animation: spin .7s linear infinite; }
-.btn:not(.primary):not(.ticket):not(.fill).busy::after { border-color: var(--kabel) #0000 #0000 #0000; }
-@keyframes spin { to { transform: rotate(1turn); } }
-
-:focus-visible { outline: 2px solid var(--kabel); outline-offset: 2px; border-radius: 4px; transition: outline-offset var(--t-fast) var(--ease); }
-
+.btn.ghost:hover:not(:disabled) { background: #eee; }
+.btn.icon-only { width: 30px; padding: 0; }
+.btn.busy { opacity: .6; pointer-events: none; }
+.btn.busy::after { content: '…'; }
+:focus-visible { outline: 2px solid var(--kabel); outline-offset: 1px; }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea {
-  min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--paper);
-  min-width: 0; transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  min-height: 30px; padding: 4px 6px; border: 1px solid #999; border-radius: 2px; background: #fff; min-width: 0;
 }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--kabel); box-shadow: 0 0 0 3px var(--kabel-soft); }
-input[type=checkbox], input[type=radio] { accent-color: var(--kabel); width: 16px; height: 16px; margin: 0; }
-
-/* the ticket (signature): perforated stubs, one per remaining download */
-.stubs { display: flex; flex-wrap: wrap; gap: 4px; }
-.stub {
-  width: 12px; height: 22px; border-radius: 2px 2px 3px 3px; background: var(--marke);
-  /* one punched notch at the tear line */
-  -webkit-mask: radial-gradient(circle at 50% 0, #0000 3px, #000 3.5px);
-          mask: radial-gradient(circle at 50% 0, #0000 3px, #000 3.5px);
-  transform-origin: 50% 100%;
-}
-.stub.gone { background: var(--line); }
-.stub.tear { animation: tear var(--t-print) var(--ease-in) forwards; }
-@keyframes tear {
-  0% { transform: none; background: var(--marke); }
-  35% { transform: translateY(-4px) rotate(-9deg); }
-  100% { transform: translate(10px, 40px) rotate(28deg); opacity: 0; }
-}
-@keyframes print { from { clip-path: inset(0 0 100% 0); transform: translateY(-14px); } to { clip-path: inset(0 0 0 0); transform: none; } }
-.printing { animation: print var(--t-print) steps(9, end) both; }
-@media (prefers-reduced-motion: reduce) { .printing { animation: fade var(--t-print) ease both; } .stub.tear { animation: fade var(--t-print) reverse both; } }
-@keyframes fade { from { opacity: 0; } }
+input[type=checkbox], input[type=radio] { width: 15px; height: 15px; margin: 0; }

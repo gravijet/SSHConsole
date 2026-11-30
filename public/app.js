@@ -648,7 +648,8 @@
       clearTimeout(skel); if (seq !== sfLoadSeq || tab !== active) return;
       const changed = r.path !== tab.sf.path;
       if (changed && push && tab.sf.path) tab.sf.hist.push(tab.sf.path);
-      if (changed) { tab.sf.sel = new Set(); tab.sf.cursor = -1; $('#sf-filter').value = ''; }
+      if (changed || tab.sf.search) { tab.sf.sel = new Set(); tab.sf.cursor = -1; $('#sf-filter').value = ''; }
+      tab.sf.search = null; $('#sf-searchbar').hidden = true;
       tab.sf.path = r.path; tab.sf.entries = r.entries;
       sfRender({ animate: changed && !quiet, back });
       if (focusName) { const i = tab.sf.rows.findIndex(e => e.name === focusName); if (i >= 0) sfCursor(i); }
@@ -668,10 +669,11 @@
   function sfRender({ animate = false, back = false } = {}) {
     const tab = active; if (!tab) return;
     const k = sfSort.key;
-    const q = $('#sf-filter').value.trim().toLowerCase();
-    const rows = tab.sf.entries.filter(e => (settings.sfHidden || !e.name.startsWith('.') || (q && e.name.toLowerCase().includes(q))) && (!q || e.name.toLowerCase().includes(q)))
+    const q = tab.sf.search ? '' : $('#sf-filter').value.trim().toLowerCase();
+    const rows = tab.sf.entries.filter(e => tab.sf.search || (settings.sfHidden || !e.name.startsWith('.') || (q && e.name.toLowerCase().includes(q))) && (!q || e.name.toLowerCase().includes(q)))
       .sort((a, b) => (isDir(b) - isDir(a)) || (k === 'name' ? a.name.localeCompare(b.name, 'de', { numeric: true, sensitivity: 'base' }) : k === 'size' ? a.size - b.size : a.mtime - b.mtime) * sfSort.dir || a.name.localeCompare(b.name));
     tab.sf.rows = rows;
+    $('#sf-searchbar').hidden = !tab.sf.search;
     renderCrumbs(tab.sf.path);
     const shared = sharedPaths();
     const cutSet = clip && clip.mode === 'cut' && clip.sid === tab.sid && clip.dir === tab.sf.path ? new Set(clip.names) : null;
@@ -829,6 +831,7 @@
     else if ((e.ctrlKey || e.metaKey) && (k === 'c' || k === 'x') && (ent || tab.sf.sel.size)) { e.preventDefault(); setClip(k === 'x' ? 'cut' : 'copy', targets(ent)); }
     else if ((e.ctrlKey || e.metaKey) && k === 'v' && clip) { e.preventDefault(); sfPaste(); }
     else if (k === 'Escape' && tab.sf.sel.size) { e.preventDefault(); setSel([]); }
+    else if (k === 'Escape' && tab.sf.search) { e.preventDefault(); $('#sf-search-close').click(); }
     else if ((e.shiftKey && k === 'F10') || k === 'ContextMenu') { e.preventDefault(); if (ent) { const r = sfList.querySelector(`.f-row[data-i="${cur}"] [data-row-act=menu]`); entryMenu(ent, r || { x: 100, y: 100 }); } }
     else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       typeAhead += k.toLowerCase(); clearTimeout(typeTimer); typeTimer = setTimeout(() => { typeAhead = ''; }, 700);
@@ -855,6 +858,8 @@
       return openMenu([
         { title: `${list.length} ausgewählt` },
         { label: 'Als Archiv herunterladen', icon: 'download', run: () => sfDownload(list) },
+        { label: 'Download-Link erstellen', icon: 'link', run: () => openShare(list) },
+        { label: 'Als Archiv packen', icon: 'archive', run: () => sfArchive(list) },
         { label: 'Ausschneiden', icon: 'cut', kbd: 'Strg+X', run: () => setClip('cut', list) },
         { label: 'Kopieren', icon: 'copy', kbd: 'Strg+C', run: () => setClip('copy', list) },
         '-',
@@ -867,13 +872,15 @@
       kd === 'image' ? { label: 'Vorschau', icon: 'eye', run: () => sfView(ent) } : null,
       !dir && kd !== 'image' && kd !== 'archive' && ent.size <= 2 * 1024 * 1024 ? { label: 'Bearbeiten', icon: 'edit', run: () => sfEdit(ent) } : null,
       { label: dir ? 'Als Archiv herunterladen' : 'Herunterladen', icon: 'download', run: () => sfDownload([ent]) },
-      { label: 'Download-Link erstellen', icon: 'ticket', ticket: true, run: () => openShare(ent) },
+      { label: 'Download-Link erstellen', icon: 'link', run: () => openShare([ent]) },
       EXTRACTABLE.test(ent.name) && !dir ? { label: 'Hier entpacken', icon: 'unpack', run: () => sfExtract(ent) } : null,
       '-',
       { label: 'Umbenennen', icon: 'edit', kbd: 'F2', run: () => sfRename(ent) },
       { label: 'Ausschneiden', icon: 'cut', kbd: 'Strg+X', run: () => setClip('cut', [ent]) },
       { label: 'Kopieren', icon: 'copy', kbd: 'Strg+C', run: () => setClip('copy', [ent]) },
+      { label: 'Als Archiv packen', icon: 'archive', run: () => sfArchive([ent]) },
       { label: 'Rechte ändern', icon: 'lock', run: () => sfChmod(ent) },
+      { label: 'Eigenschaften', icon: 'eye', run: () => openInfo(ent) },
       { label: 'Pfad kopieren', icon: 'link', run: async () => { await copyText(full); toast('Pfad kopiert'); } },
       { label: 'Im Terminal öffnen', icon: 'terminal', run: () => cdHere(dir ? full : tab.sf.path) },
       '-',
@@ -885,6 +892,7 @@
       { label: 'Neuer Ordner', icon: 'folder', run: sfMkdir },
       { label: 'Neue Datei', icon: 'file', run: sfNewFile },
       { label: 'Dateien hochladen', icon: 'upload', run: () => $('#sf-file').click() },
+      { label: 'Von URL herunterladen', icon: 'download', run: sfFetchUrl },
       clip ? { label: 'Hier einfügen', icon: 'paste', kbd: 'Strg+V', run: sfPaste } : null,
       '-',
       { label: 'Aktualisieren', icon: 'refresh', run: () => sfLoad(null, { quiet: true }) },
@@ -895,18 +903,20 @@
   $('#sf-new').onclick = (e) => openMenu([
     { label: 'Neuer Ordner', icon: 'folder', run: sfMkdir },
     { label: 'Neue Datei', icon: 'file', run: sfNewFile },
+    { label: 'Von URL herunterladen', icon: 'download', run: sfFetchUrl },
   ], e.currentTarget);
   $('#sf-hidden').onclick = () => { settings.sfHidden = !settings.sfHidden; saveSettings(); $('#sf-hidden').setAttribute('aria-pressed', settings.sfHidden); if (active && active.sf.path) sfRender(); };
   $('#sf-filter').addEventListener('input', () => { if (active && active.sf.path) { active.sf.cursor = -1; sfRender(); } });
   $('#sf-filter').addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.target.value = ''; sfRender(); sfList.focus(); }
+    if (e.key === 'Enter' && e.target.value.trim() && !(active.sf.rows.length === 1 && !active.sf.search)) { e.preventDefault(); return sfSearch(e.target.value); }
     if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); sfList.focus(); sfCursor(0); if (e.key === 'Enter' && active.sf.rows.length === 1) openEntry(active.sf.rows[0]); }
   });
   $('#sf-up').onclick = sfUp; $('#sf-back').onclick = sfBack;
   $('#sf-sel-clear').onclick = () => setSel([]);
   $('#sf-selbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-bulk]'); if (!b) return; const list = selected(); if (!list.length) return;
-    ({ download: () => sfDownload(list), cut: () => setClip('cut', list), copy: () => setClip('copy', list), delete: () => sfDelete(list) })[b.dataset.bulk]();
+    ({ download: () => sfDownload(list), share: () => openShare(list), archive: () => sfArchive(list), cut: () => setClip('cut', list), copy: () => setClip('copy', list), delete: () => sfDelete(list) })[b.dataset.bulk]();
   });
   const cdHere = (dir) => { if (active && active.state === 'live') { active.input(`cd '${dir.replace(/'/g, `'\\''`)}'\r`); if (settings.sfMax) setMax(false); active.term.focus(); } };
 
@@ -933,9 +943,10 @@
     try { await op({ op: 'rename', path: join(active.sf.path, ent.name), to }); await sfLoad(null, { quiet: true, focusName: n }); } catch (e) { toast(e.message, { err: true }); }
   }
   async function sfChmod(ent) {
-    const m = await ask({ title: 'Rechte ändern', text: `${ent.name}: ${modeStr(ent.mode, ent.type)}. Oktal angeben, z. B. 644 oder 755.`, value: (ent.mode & 0o7777).toString(8), ok: 'Ändern' });
+    const m = await ask({ title: 'Rechte ändern', text: `${ent.name}: ${modeStr(ent.mode, ent.type)}. Oktal, z. B. 644 oder 755.${isDir(ent) ? ' Mit R davor für den ganzen Inhalt, z. B. R755.' : ''}`, value: (ent.mode & 0o7777).toString(8), ok: 'Ändern' });
     if (!m) return;
-    try { await op({ op: 'chmod', path: join(active.sf.path, ent.name), mode: m }); await sfLoad(null, { quiet: true, focusName: ent.name }); toast('Rechte geändert'); } catch (e) { toast(e.message, { err: true }); }
+    const rec = /^r/i.test(m.trim());
+    try { await op({ op: rec ? 'chmodr' : 'chmod', path: join(active.sf.path, ent.name), mode: m.trim().replace(/^r/i, '') }); await sfLoad(null, { quiet: true, focusName: ent.name }); toast('Rechte geändert'); } catch (e) { toast(e.message, { err: true }); }
   }
   async function sfDelete(list) {
     if (!list.length) return;
@@ -976,7 +987,7 @@
     try {
       for (const name of names) {
         if (mode === 'cut' && dest.startsWith(join(dir, name) + '/')) throw new Error(`„${name}“ kann nicht in sich selbst verschoben werden`);
-        const target = join(dest, mode === 'copy' ? uniqueName(name, taken) : name); taken.add(target.split('/').pop());
+        const bn = name.split('/').pop(), target = join(dest, mode === 'copy' ? uniqueName(bn, taken) : bn); taken.add(target.split('/').pop());
         await op({ op: mode === 'cut' ? 'rename' : 'copy', path: join(dir, name), to: target }, tab); n++;
       }
       toast(`${n === 1 ? '„' + names[0] + '“' : n + ' Einträge'} ${mode === 'cut' ? 'verschoben' : 'kopiert'}`);
@@ -986,7 +997,7 @@
   }
   async function moveInto(names, fromDir, destDir) {
     const tab = active; let n = 0;
-    try { for (const name of names) { if (join(fromDir, name) === destDir) continue; await op({ op: 'rename', path: join(fromDir, name), to: join(destDir, name) }, tab); n++; } if (n) toast(`${n === 1 ? '„' + names[0] + '“' : n + ' Einträge'} nach ${destDir.split('/').pop() || '/'} verschoben`); }
+    try { for (const name of names) { if (join(fromDir, name) === destDir) continue; await op({ op: 'rename', path: join(fromDir, name), to: join(destDir, name.split('/').pop()) }, tab); n++; } if (n) toast(`${n === 1 ? '„' + names[0] + '“' : n + ' Einträge'} nach ${destDir.split('/').pop() || '/'} verschoben`); }
     catch (e) { toast(e.message, { err: true }); }
     if (tab === active) { tab.sf.sel = new Set(); sfLoad(null, { quiet: true }); }
   }
@@ -1051,7 +1062,7 @@
   }
   $('#vw-close').onclick = () => $('#dlg-view').close();
   $('#vw-dl').onclick = () => viewEnt && sfDownload([viewEnt]);
-  $('#vw-share').onclick = () => { if (viewEnt) { $('#dlg-view').close(); openShare(viewEnt); } };
+  $('#vw-share').onclick = () => { if (viewEnt) { $('#dlg-view').close(); openShare([viewEnt]); } };
   $('#dlg-view').addEventListener('close', () => { if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = null; } });
 
   // text editor for small remote files
@@ -1129,89 +1140,203 @@
     return out;
   }
 
-  // ---------------------------------------------------------------- Share links
-  let shares = [];
+  // ---------------------------------------------------------------- Links (download and upload)
+  let shares = [], inboxes = [];
   async function loadShares() {
     try { shares = await api('GET', '/api/shares'); } catch { return; }
     const open = shares.filter(s => s.status === 'open').length;
     const c = $('#shares-count'); c.hidden = !open; c.textContent = open;
   }
-  const leftOf = (s) => s.max ? Math.max(0, s.max - s.downloads) : null;
-  const STATUS = { open: '', used: 'Aufgebraucht', expired: 'Abgelaufen', revoked: 'Zurückgezogen' };
-  function ticketHtml(s) {
-    const left = leftOf(s), ended = s.status !== 'open';
-    const stubs = s.max && s.max <= 20 ? `<div class="stubs" aria-hidden="true">${Array.from({ length: s.max }, (_, i) => `<span class="stub${i >= left ? ' gone' : ''}"></span>`).join('')}</div>` : '';
-    const meta = [
-      s.max ? `${s.downloads} von ${s.max} geladen` : `${s.downloads}× geladen`,
-      ended ? STATUS[s.status] : s.expires ? `gültig bis ${fmtWhen(s.expires)}` : 'ohne Ablaufdatum',
-      fmtSize(s.size),
-    ];
-    return `<article class="tk${ended ? ' ended' : ''}" data-share="${esc(s.id)}">
-      <div class="tk-main">
-        <div class="tk-name" title="${esc(s.source)}">${esc(s.name)}</div>
-        <div class="tk-meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div>
-        <div class="tk-url">${ended ? '' : `<input readonly value="${esc(s.url)}" aria-label="Link"><button class="btn icon-only" data-tk="copy" aria-label="Link kopieren" title="Link kopieren">${icon('copy')}</button>`}
-          <button class="btn ghost${ended ? '' : ' danger'}" data-tk="${ended ? 'remove' : 'revoke'}">${ended ? 'Entfernen' : 'Zurückziehen'}</button></div>
-      </div>
-      <div class="tk-side"><div><b>${ended ? 0 : left == null ? '∞' : left}</b><br><small>${ended ? STATUS[s.status] : left === 1 ? 'Download übrig' : 'Downloads übrig'}</small></div>${stubs}</div>
-    </article>`;
+  const STATUS = { open: 'aktiv', used: 'aufgebraucht', expired: 'abgelaufen', revoked: 'zurückgezogen' };
+  const openLog = new Set();
+  function renderShares() {
+    $('#shs-list').innerHTML = !shares.length ? '<p class="hint">Noch keine. Im Dateibereich Rechtsklick › „Download-Link erstellen“.</p>' : `<table class="ltab"><thead><tr><th>Datei</th><th>Downloads</th><th>Gültig bis</th><th>Status</th><th>Link</th><th></th></tr></thead><tbody>${shares.map(s => {
+      const ended = s.status !== 'open';
+      return `<tr data-share="${esc(s.id)}" class="${ended ? 'ended' : ''}">
+        <td title="${esc(s.source)}">${esc(s.name)}<br><small class="hint">${fmtSize(s.size)}${s.password ? ', mit Passwort' : ''}</small></td>
+        <td>${s.downloads}${s.max ? ' / ' + s.max : ' / ∞'}</td>
+        <td>${s.expires ? esc(fmtWhen(s.expires)) : 'unbegrenzt'}</td>
+        <td>${STATUS[s.status]}${s.status === 'used' && s.stored ? ' (Fortsetzen noch möglich)' : ''}</td>
+        <td class="url">${s.stored ? `<input readonly value="${esc(s.url)}" aria-label="Link">` : ''}</td>
+        <td class="acts">${s.stored ? '<button class="btn" data-tk="copy">Kopieren</button> <button class="btn" data-tk="edit">Ändern</button> ' : ''}${s.log.length ? `<button class="btn" data-tk="log">Verlauf</button> ` : ''}${s.status === 'open' ? '<button class="btn danger" data-tk="revoke">Zurückziehen</button>' : '<button class="btn" data-tk="remove">Entfernen</button>'}</td>
+      </tr>${openLog.has(s.id) ? `<tr class="sub"><td colspan="6">${s.log.slice().reverse().map(l => `${esc(fmtWhen(l.t))}  ${esc(l.ip)}`).join('<br>')}</td></tr>` : ''}`;
+    }).join('')}</tbody></table>`;
+  }
+  function renderInbox() {
+    const tab = active, canImport = !!(tab && tab.sid && tab.state === 'live' && tab.sf.path);
+    $('#in-list').innerHTML = !inboxes.length ? '' : `<table class="ltab"><thead><tr><th>Titel</th><th>Belegt</th><th>Gültig bis</th><th>Link</th><th></th></tr></thead><tbody>${inboxes.map(l => `
+      <tr data-inbox="${esc(l.id)}" class="${l.open ? '' : 'ended'}">
+        <td>${esc(l.label || 'Dateien hochladen')}${l.open ? '' : ' (geschlossen)'}</td>
+        <td>${fmtSize(l.used)} / ${fmtSize(l.max)}</td>
+        <td>${l.expires ? esc(fmtWhen(l.expires)) : 'unbegrenzt'}</td>
+        <td class="url">${l.open ? `<input readonly value="${esc(l.url)}" aria-label="Upload-Link">` : ''}</td>
+        <td class="acts">${l.open ? '<button class="btn" data-in="copy">Kopieren</button> <button class="btn" data-in="close">Schließen</button> ' : ''}<button class="btn danger" data-in="remove">Löschen</button></td>
+      </tr>${l.files.map(f => `<tr class="sub" data-inbox="${esc(l.id)}" data-fid="${esc(f.id)}"><td colspan="3">${esc(f.name)} <span class="hint">${fmtSize(f.size)}, ${esc(fmtWhen(f.t))}, ${esc(f.ip)}${f.done ? '' : ', unvollständig'}</span></td>
+        <td colspan="2" class="acts">${f.done ? `<button class="btn" data-in="dl">Herunterladen</button> ${canImport ? `<button class="btn" data-in="import" title="${esc(tab.sf.path)}">In offenen Ordner</button> ` : ''}` : ''}<button class="btn danger" data-in="rmfile">Löschen</button></td></tr>`).join('')}`).join('')}</tbody></table>`;
   }
   async function openShares() {
     openDlg($('#dlg-shares'));
-    const box = $('#shs-list');
-    if (!shares.length) box.innerHTML = '<div class="f-skel"></div>';
-    await loadShares();
-    box.innerHTML = shares.length ? shares.map(ticketHtml).join('') : `<div class="f-empty">${icon('ticket')}<p>Noch keine Download-Links. Im Datei-Bereich über <kbd>⋯</kbd> „Download-Link erstellen“ wählen.</p></div>`;
+    await Promise.all([loadShares(), api('GET', '/api/inbox').then(r => { inboxes = r; }).catch(() => {})]);
+    renderShares(); renderInbox();
   }
-  async function ticketAction(e) {
+  $('#shs-list').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-tk]'); if (!b) return;
-    const card = b.closest('[data-share]'), id = card.dataset.share, s = shares.find(x => x.id === id);
-    if (b.dataset.tk === 'copy') { await copyText(s.url); toast('Link kopiert'); return; }
-    if (b.dataset.tk === 'revoke') {
-      if (!await ask({ title: `Link für „${s.name}“ zurückziehen?`, text: 'Der Link funktioniert danach nicht mehr und die Kopie wird gelöscht.', ok: 'Zurückziehen', danger: true })) return;
-      try { await api('POST', `/api/shares/${encodeURIComponent(id)}/revoke`); toast('Link zurückgezogen'); } catch (err) { return toast(err.message, { err: true }); }
-    }
-    if (b.dataset.tk === 'remove') {
-      card.classList.add('gone-out');
-      try { await api('DELETE', `/api/shares/${encodeURIComponent(id)}`); } catch (err) { card.classList.remove('gone-out'); return toast(err.message, { err: true }); }
-      await new Promise(r => setTimeout(r, 200));
-    }
-    if (card.closest('#dlg-share')) { $('#dlg-share').close(); await loadShares(); }
-    else await openShares();
-    if (active && active.sf.path) sfRender();
-  }
-  $('#shs-list').addEventListener('click', ticketAction);
-  $('#sh-result').addEventListener('click', ticketAction);
+    const id = b.closest('[data-share]').dataset.share, s = shares.find(x => x.id === id);
+    const k = b.dataset.tk;
+    if (k === 'copy') { await copyText(s.url); return toast('Link kopiert'); }
+    if (k === 'log') { openLog.has(id) ? openLog.delete(id) : openLog.add(id); return renderShares(); }
+    if (k === 'edit') return openShareEdit(s);
+    try {
+      if (k === 'revoke') { if (!await ask({ title: `Link für „${s.name}“ zurückziehen?`, text: 'Der Link funktioniert danach nicht mehr, die Kopie wird gelöscht.', ok: 'Zurückziehen', danger: true })) return; await api('POST', `/api/shares/${encodeURIComponent(id)}/revoke`); }
+      if (k === 'remove') await api('DELETE', `/api/shares/${encodeURIComponent(id)}`);
+    } catch (err) { return toast(err.message, { err: true }); }
+    await loadShares(); renderShares(); if (active && active.sf.path) sfRender();
+  });
+  $('#in-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-in]'); if (!b) return;
+    const tr = b.closest('[data-inbox]'), id = tr.dataset.inbox, fid = tr.dataset.fid, l = inboxes.find(x => x.id === id), f = fid && l.files.find(x => x.id === fid);
+    const k = b.dataset.in, u = `/api/inbox/${encodeURIComponent(id)}`;
+    try {
+      if (k === 'copy') { await copyText(l.url); return toast('Upload-Link kopiert'); }
+      if (k === 'dl') { const a = document.createElement('a'); a.href = `${u}/${encodeURIComponent(fid)}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); return; }
+      if (k === 'import') {
+        b.classList.add('busy'); const r = await api('POST', `${sfBase()}/import`, { id, fid, path: active.sf.path });
+        toast(`„${r.name}“ nach ${active.sf.path} übernommen`); sfLoad(null, { quiet: true, focusName: r.name }); b.classList.remove('busy'); return;
+      }
+      if (k === 'close') await api('POST', `${u}/close`);
+      if (k === 'remove') { if (!await ask({ title: 'Upload-Link löschen?', text: l.files.length ? `Auch die ${l.files.length} empfangenen Dateien werden gelöscht.` : '', ok: 'Löschen', danger: true })) return; await api('DELETE', u); }
+      if (k === 'rmfile') { if (!await ask({ title: `„${f.name}“ löschen?`, ok: 'Löschen', danger: true })) return; await api('DELETE', `${u}/${encodeURIComponent(fid)}`); }
+    } catch (err) { b.classList.remove('busy'); return toast(err.message, { err: true }); }
+    inboxes = await api('GET', '/api/inbox').catch(() => inboxes); renderInbox();
+  });
+  $('#in-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const l = await api('POST', '/api/inbox', { label: $('#in-label').value.trim(), mb: +$('#in-mb').value, hours: +$('#in-hours').value });
+      inboxes.unshift(l); renderInbox(); $('#in-label').value = '';
+      toast(await copyText(l.url) ? 'Upload-Link erstellt und kopiert' : 'Upload-Link erstellt');
+    } catch (err) { toast(err.message, { err: true }); }
+  });
   $('#shs-close').onclick = () => $('#dlg-shares').close();
 
-  let shareEnt = null;
-  function openShare(ent) {
-    shareEnt = { ...ent, path: join(active.sf.path, ent.name), tab: active };
-    $('#sh-name').textContent = ent.name + (isDir(ent) ? '/' : '');
-    $('#sh-size').textContent = isDir(ent) ? 'Ordner, wird als Archiv gepackt' : fmtSize(ent.size);
-    $('.share-what use').setAttribute('href', '#i-' + (isDir(ent) ? 'folder' : KIND_ICON[kindOf(ent)]));
-    $('#share-form').hidden = false; $('#sh-result').hidden = true; $('#sh-result').innerHTML = '';
-    setErr('#sh-err', ''); $('#sh-go').classList.remove('busy'); $('#sh-go').disabled = false;
-    openDlg($('#dlg-share')); $('#sh-go').focus();
+  // create (from file list) or edit (from the links table)
+  let shareJob = null;
+  function shareForm(edit) {
+    $('#share-form').hidden = false; $('#sh-result').hidden = true; setErr('#sh-err', '');
+    $('#sh-go').classList.remove('busy'); $('#sh-go').disabled = false;
+    $('#sh-title').textContent = edit ? 'Download-Link ändern' : 'Download-Link erstellen';
+    $('#sh-go').textContent = edit ? 'Speichern' : 'Link erstellen';
+    $('#sh-hours option[value=keep]').hidden = !edit;
+    $('#sh-pw').value = ''; $('#sh-pw-del').checked = false;
+    $('#sh-pw-label').textContent = edit && edit.password ? 'Neues Passwort (leer = unverändert)' : 'Passwort (optional)';
+    $('#sh-pw-del-row').hidden = !(edit && edit.password);
+  }
+  function openShare(list) {
+    if (!active || !list.length) return;
+    const dir = active.sf.path, one = list.length === 1 ? list[0] : null;
+    shareJob = { tab: active, body: one ? { path: join(dir, one.name) } : { path: dir, names: list.map(e => e.name) } };
+    shareForm(null);
+    $('#sh-name').textContent = one ? one.name + (isDir(one) ? '/' : '') : `${list.length} Einträge`;
+    $('#sh-size').textContent = one && !isDir(one) ? fmtSize(one.size) : '(wird als .tar.gz verpackt)';
+    $('#sh-max').value = 3; $('#sh-hours').value = '168';
+    openDlg($('#dlg-share')); $('#sh-max').focus(); $('#sh-max').select();
+  }
+  function openShareEdit(s) {
+    shareJob = { edit: s };
+    shareForm(s);
+    $('#sh-name').textContent = s.name; $('#sh-size').textContent = `${s.downloads} Mal geladen`;
+    $('#sh-max').value = s.max || 0; $('#sh-hours').value = 'keep';
+    openDlg($('#dlg-share')); $('#sh-max').focus();
   }
   $('#sh-cancel').onclick = () => $('#dlg-share').close();
+  $('#sh-done').onclick = () => $('#dlg-share').close();
+  $('#sh-copy').onclick = async () => { await copyText($('#sh-url').value); toast('Link kopiert'); };
   $('#share-form').addEventListener('submit', async (e) => {
-    e.preventDefault(); if (!shareEnt) return;
+    e.preventDefault(); if (!shareJob) return;
     const b = $('#sh-go'); b.classList.add('busy'); b.disabled = true; setErr('#sh-err', '');
-    const max = +$('input[name=sh-max]:checked').value, hours = +$('input[name=sh-hours]:checked').value;
+    const hv = $('#sh-hours').value, pw = $('#sh-pw').value;
     try {
-      const s = await api('POST', `${sfBase(shareEnt.tab)}/share`, { path: shareEnt.path, max, hours });
-      shares.unshift(s); loadShares();
-      const copied = await copyText(s.url);
-      $('#share-form').hidden = true;
-      const r = $('#sh-result'); r.hidden = false;
-      r.innerHTML = `<h2>Link ist fertig</h2><p class="done-line">${icon('check')}${copied ? 'In die Zwischenablage kopiert' : 'Link unten kopieren'}</p>${ticketHtml(s)}<div class="actions"><button class="btn primary" id="sh-done">Fertig</button></div>`;
-      r.querySelector('.tk').classList.add('printing');
-      $('#sh-done').onclick = () => $('#dlg-share').close(); $('#sh-done').focus();
-      if (active && active.sf.path) sfRender();
+      if (shareJob.edit) {
+        const body = { max: +$('#sh-max').value || 0 };
+        if (hv !== 'keep') body.hours = +hv;
+        if ($('#sh-pw-del').checked) body.password = ''; else if (pw) body.password = pw;
+        await api('PATCH', `/api/shares/${encodeURIComponent(shareJob.edit.id)}`, body);
+        $('#dlg-share').close(); toast('Link geändert'); await loadShares(); renderShares();
+      } else {
+        const s = await api('POST', `${sfBase(shareJob.tab)}/share`, { ...shareJob.body, max: +$('#sh-max').value || 0, hours: +hv, password: pw || undefined });
+        loadShares();
+        $('#sh-copied').textContent = await copyText(s.url) ? 'In die Zwischenablage kopiert.' : '';
+        $('#share-form').hidden = true; $('#sh-result').hidden = false; $('#sh-url').value = s.url; $('#sh-url').select(); $('#sh-done').focus();
+        if (active && active.sf.path) sfRender();
+      }
     } catch (err) { setErr('#sh-err', err.message); }
     b.classList.remove('busy'); b.disabled = false;
   });
+
+  // properties
+  let infoEnt = null;
+  async function openInfo(ent) {
+    const tab = active, full = join(tab.sf.path, ent.name);
+    infoEnt = { ent, full, tab };
+    const rows = [['Pfad', full], ['Typ', isDir(ent) ? 'Ordner' : ent.type === 'link' ? `Verknüpfung (${ent.target === 'broken' ? 'ins Leere' : ent.target === 'dir' ? 'Ordner' : 'Datei'})` : 'Datei'],
+      ['Größe', isDir(ent) ? '–' : `${fmtSize(ent.size)} (${ent.size.toLocaleString('de-AT')} Bytes)`], ['Rechte', `${modeStr(ent.mode, ent.type)}  ${(ent.mode & 0o7777).toString(8)}`],
+      ['Geändert', new Date(ent.mtime * 1000).toLocaleString('de-AT')], ['Besitzer', '…'], ['SHA-256', '–']];
+    $('#info-title').textContent = ent.name;
+    $('#info-tbl').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td data-k="${k}">${esc(v)}</td></tr>`).join('');
+    $('#info-size').hidden = !isDir(ent); $('#info-hash').hidden = isDir(ent);
+    openDlg($('#dlg-info'));
+    infoFetch({});
+  }
+  async function infoFetch(opts, btn) {
+    const j = infoEnt; if (!j) return; btn && btn.classList.add('busy');
+    try {
+      const r = await api('POST', `${sfBase(j.tab)}/op`, { op: 'info', path: j.full, ...opts });
+      if (infoEnt !== j) return;
+      $('#info-tbl [data-k=Besitzer]').textContent = r.owner || '?';
+      if (r.size != null) $('#info-tbl [data-k=Größe]').textContent = `${fmtSize(r.size)} (${r.size.toLocaleString('de-AT')} Bytes, mit Inhalt)`;
+      if (r.sha256) { $('#info-tbl [data-k=SHA-256]').textContent = r.sha256; copyText(r.sha256); toast('Prüfsumme kopiert'); }
+    } catch (e) { toast(e.message, { err: true }); }
+    btn && btn.classList.remove('busy');
+  }
+  $('#info-size').onclick = (e) => infoFetch({ size: true }, e.currentTarget);
+  $('#info-hash').onclick = (e) => infoFetch({ hash: true }, e.currentTarget);
+  $('#info-close').onclick = () => $('#dlg-info').close();
+
+  // pack selection into an archive next to it
+  async function sfArchive(list) {
+    if (!active || !list.length) return;
+    const base = list.length === 1 ? list[0].name.split('/').pop() : (active.sf.path.split('/').pop() || 'archiv');
+    const to = await ask({ title: 'Als Archiv packen', text: 'Endung .tar.gz oder .zip', value: base + '.tar.gz', ok: 'Packen', select: [0, base.length] });
+    if (!to) return;
+    sfMsg('Packe …');
+    try { await op({ op: 'archive', path: active.sf.path, names: list.map(e => e.name), to: to.trim() }); toast(`${to.trim()} erstellt`); sfLoad(null, { quiet: true, focusName: to.trim() }); }
+    catch (e) { toast(e.message, { err: true }); sfMsg(e.message, true); }
+  }
+  // the server downloads a URL into the open folder
+  async function sfFetchUrl() {
+    if (!active || !active.sf.path) return;
+    const url = await ask({ title: 'Von URL herunterladen', text: `Der Server lädt die Datei direkt nach ${active.sf.path}.`, value: '', ok: 'Herunterladen' });
+    if (!url) return;
+    const tab = active; sfMsg('Lade von URL …'); toast('Download auf dem Server gestartet');
+    try { const r = await op({ op: 'fetch', path: tab.sf.path, url: url.trim() }, tab); toast(`„${r.name}“ geladen`); if (tab === active) sfLoad(null, { quiet: true, focusName: r.name }); }
+    catch (e) { toast(e.message, { err: true }); sfMsg(e.message, true); }
+  }
+  // recursive search below the open folder
+  async function sfSearch(q) {
+    const tab = active; q = (q || '').trim(); if (!tab || !tab.sf.path || !q) return;
+    sfMsg('Suche …'); $('#sf-search').classList.add('busy');
+    try {
+      const r = await api('GET', `${sfBase(tab)}/search?path=${encodeURIComponent(tab.sf.path)}&q=${encodeURIComponent(q)}`);
+      if (tab !== active) return;
+      tab.sf.search = q; tab.sf.entries = r.entries; tab.sf.sel = new Set(); tab.sf.cursor = -1;
+      $('#sf-search-text').textContent = `${r.entries.length}${r.capped ? '+' : ''} Treffer für „${q}“ in ${r.path}`;
+      $('#sf-searchbar').hidden = false;
+      sfRender(); sfList.focus(); if (r.entries.length) sfCursor(0);
+    } catch (e) { toast(e.message, { err: true }); }
+    $('#sf-search').classList.remove('busy');
+  }
+  $('#sf-search').onclick = () => sfSearch($('#sf-filter').value);
+  $('#sf-search-close').onclick = () => { $('#sf-filter').value = ''; sfLoad(null, { quiet: true }); };
 
   // ---------------------------------------------------------------- Snippets
   let snippets = [], snSel = null;

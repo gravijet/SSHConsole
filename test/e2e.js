@@ -115,24 +115,57 @@ const step = (d = 0) => Math.floor(Date.now() / 30000) + d;
   r = await call('GET', base_ + `/list?path=${encodeURIComponent(dir + '/sub')}`); ok(r.status === 200 && r.data.entries.some(e => e.name === 'copy.bin'), 'extracted content present');
   r = await call('POST', base_ + `/upload?path=${encodeURIComponent(dir + '/renamed.bin')}&offset=0&excl=1`, Buffer.alloc(0), { 'Content-Type': 'application/octet-stream' }, true); ok(r.status === 400, 'new file never overwrites');
 
-  // share links
-  r = await call('POST', base_ + '/share', { path: dir + '/renamed.bin', max: 2, hours: 1 }); ok(r.status === 200 && r.data.url.includes('/s/') && r.data.size === big.length, 'share created');
+  // new ops: search, info, archive, touch
+  r = await call('GET', base_ + `/search?path=${encodeURIComponent(dir)}&q=copy`); ok(r.status === 200 && r.data.entries.some(e => e.name === 'sub/copy.bin' && e.type === 'file'), 'recursive search finds sub/copy.bin');
+  r = await call('POST', base_ + '/op', { op: 'info', path: dir + '/renamed.bin', hash: true }); ok(r.status === 200 && r.data.sha256 === require('crypto').createHash('sha256').update(big).digest('hex') && r.data.owner.includes(':'), 'info: owner + sha256');
+  r = await call('POST', base_ + '/op', { op: 'info', path: dir + '/sub', size: true }); ok(r.status === 200 && r.data.size >= big.length, 'info: folder size');
+  r = await call('POST', base_ + '/op', { op: 'archive', path: dir, names: ['sub/copy.bin', 'renamed.bin'], to: 'pack.tar.gz' }); ok(r.status === 200, 'archive selection');
+  r = await call('POST', base_ + '/op', { op: 'archive', path: dir, names: ['../x'], to: 'bad.tar.gz' }); ok(r.status === 400, 'archive rejects ..');
+  r = await call('POST', base_ + '/op', { op: 'fetch', path: dir, url: 'file:///etc/passwd' }); ok(r.status === 400, 'fetch rejects non-http');
+  r = await call('POST', base_ + '/op', { op: 'chmodr', path: dir + '/sub', mode: '755' }); ok(r.status === 200, 'recursive chmod');
+
+  // download links: direct download, limit, previews, HEAD, range resume, password, edit
+  r = await call('POST', base_ + '/share', { path: dir + '/renamed.bin', max: 2, hours: 1 }); ok(r.status === 200 && r.data.url.includes('/s/' + r.data.id + '/renamed.bin') && r.data.size === big.length, 'share created, URL ends in file name');
   const sh = r.data, sp = '/s/' + sh.id;
-  const pub = async (u) => { const res = await fetch(base + u, { headers: { [IPH]: '192.0.2.50' } }); return { status: res.status, body: Buffer.from(await res.arrayBuffer()), res }; };
-  let p = await pub(sp); ok(p.status === 200 && p.body.toString().includes('renamed.bin') && /noindex/.test(p.res.headers.get('x-robots-tag')), 'share page public, noindex');
-  p = await pub(sp); ok(p.status === 200, 'viewing the page does not count');
-  p = await pub(sp + '/dl'); ok(p.status === 200 && Buffer.compare(p.body, big) === 0, 'share download 1 identical');
-  p = await pub(sp + '/dl'); ok(p.status === 200 && p.body.length === big.length, 'share download 2');
-  p = await pub(sp + '/dl'); ok(p.status === 410, 'share download 3 refused (limit 2)');
-  r = await call('GET', '/api/shares'); ok(r.data.find(s => s.id === sh.id).status === 'used', 'share listed as used');
-  r = await call('POST', base_ + '/share', { path: dir + '/sub', max: 0, hours: 0 }); ok(r.status === 200 && r.data.name === 'sub.tar.gz', 'folder share as archive');
+  const pub = async (u, h = {}) => { const res = await fetch(base + u, { method: h.method || 'GET', headers: { [IPH]: '192.0.2.50', ...h } }); return { status: res.status, body: Buffer.from(await res.arrayBuffer()), res }; };
+  let p = await pub(sp, { 'User-Agent': 'WhatsApp/2.23' }); ok(p.status === 403, 'messenger preview refused without counting');
+  p = await pub(sp, { method: 'HEAD' }); ok(p.status === 200 && +p.res.headers.get('content-length') === big.length, 'HEAD does not count');
+  p = await pub(sp + '/renamed.bin'); ok(p.status === 200 && Buffer.compare(p.body, big) === 0 && /attachment/.test(p.res.headers.get('content-disposition')) && /noindex/.test(p.res.headers.get('x-robots-tag')), 'link downloads immediately (1)');
+  p = await pub(sp, { Range: 'bytes=1000-' }); ok(p.status === 206 && p.body.length === big.length - 1000, 'range resume does not count');
+  p = await pub(sp); ok(p.status === 200 && p.body.length === big.length, 'download 2');
+  p = await pub(sp); ok(p.status === 410, 'download 3 refused (limit 2)');
+  p = await pub(sp, { Range: 'bytes=5000-' }); ok(p.status === 206, 'used-up link still resumable for the same address');
+  p = await pub(sp, { Range: 'bytes=5000-', [IPH]: '192.0.2.99' }); ok(p.status === 410, 'other address cannot resume');
+  r = await call('GET', '/api/shares'); { const v = r.data.find(s => s.id === sh.id); ok(v.status === 'used' && v.downloads === 2 && v.log.length === 2, 'listed as used, 2 log entries'); }
+  r = await call('PATCH', '/api/shares/' + sh.id, { max: 3, password: 'geheim' }); ok(r.status === 200 && r.data.status === 'open' && r.data.password, 'edit: more downloads + password');
+  p = await pub(sp); ok(p.status === 401 && /Basic/.test(p.res.headers.get('www-authenticate')), 'password asked');
+  p = await pub(sp, { Authorization: 'Basic ' + Buffer.from('x:falsch').toString('base64') }); ok(p.status === 401, 'wrong password refused');
+  p = await pub(sp, { Authorization: 'Basic ' + Buffer.from('egal:geheim').toString('base64') }); ok(p.status === 200 && p.body.length === big.length, 'right password downloads');
+  r = await call('POST', base_ + '/share', { path: dir, names: ['renamed.bin', 'sub'], max: 0, hours: 0 }); ok(r.status === 200 && r.data.folder && /\.tar\.gz$/.test(r.data.name), 'selection share as archive');
   const sh2 = r.data;
-  p = await pub('/s/' + sh2.id + '/dl'); ok(p.status === 200 && p.body[0] === 0x1f, 'folder share downloads tar.gz');
+  p = await pub('/s/' + sh2.id); ok(p.status === 200 && p.body[0] === 0x1f, 'selection share downloads tar.gz');
   r = await call('POST', `/api/shares/${sh2.id}/revoke`, {}); ok(r.status === 200 && r.data.status === 'revoked', 'share revoked');
-  p = await pub('/s/' + sh2.id + '/dl'); ok(p.status === 410, 'revoked share refused');
+  p = await pub('/s/' + sh2.id); ok(p.status === 410, 'revoked share refused');
   p = await pub('/s/nonexistent-token'); ok(p.status === 404, 'unknown share 404');
   r = await call('DELETE', '/api/shares/' + sh2.id); r = await call('GET', '/api/shares'); ok(!r.data.some(s => s.id === sh2.id), 'ended share removed');
   { const res = await fetch(base + '/api/shares'); ok(res.status === 401, 'share list needs login'); }
+
+  // upload links
+  r = await call('POST', '/api/inbox', { label: 'Test <b>', mb: 1, hours: 1 }); ok(r.status === 200 && r.data.url.includes('/u/'), 'upload link created');
+  const ib = r.data, up = '/u/' + ib.id;
+  p = await pub(up); ok(p.status === 200 && p.body.toString().includes('Test &lt;b&gt;'), 'upload page public, escaped');
+  const put = (q, body, h = {}) => fetch(base + up + '/put?' + new URLSearchParams(q), { method: 'POST', body, headers: { Origin: base, [IPH]: '192.0.2.60', ...h } }).then(async x => ({ status: x.status, data: await x.json() }));
+  let u1 = await put({ name: '../evil.txt', off: 0, last: 0 }, Buffer.from('hello ')); ok(u1.status === 200 && u1.data.size === 6, 'upload chunk 1');
+  let u2 = await put({ fid: u1.data.fid, off: 3, last: 1 }, Buffer.from('x')); ok(u2.status === 409 && u2.data.have === 6, 'wrong offset -> 409 with position');
+  u2 = await put({ fid: u1.data.fid, off: 6, last: 1 }, Buffer.from('world')); ok(u2.status === 200 && u2.data.size === 11, 'upload chunk 2 (last)');
+  u2 = await put({ name: 'big', off: 0, last: 1 }, Buffer.alloc(1048577)); ok(u2.status === 413, 'over link limit refused');
+  u2 = await put({ name: 'x', off: 0, last: 1 }, Buffer.from('x'), { Origin: 'https://evil.example' }); ok(u2.status === 403, 'foreign origin upload refused');
+  r = await call('GET', '/api/inbox'); { const f = r.data.find(l => l.id === ib.id).files[0]; ok(f && !f.name.includes('/') && !f.name.startsWith('.'), 'file name sanitised: ' + (f && f.name));
+    r = await call('GET', `/api/inbox/${ib.id}/${f.id}`); ok(r.status === 200 && r.data.toString() === 'hello world', 'owner downloads received file');
+    r = await call('POST', base_ + '/import', { id: ib.id, fid: f.id, path: dir }); ok(r.status === 200 && !r.data.name.includes('/'), 'import into session folder');
+    r = await call('GET', base_ + `/download?path=${encodeURIComponent(dir + '/' + r.data.name)}`); ok(r.data.toString() === 'hello world', 'imported content identical'); }
+  r = await call('POST', `/api/inbox/${ib.id}/close`); p = await pub(up); ok(p.status === 410, 'closed upload link refused');
+  r = await call('DELETE', '/api/inbox/' + ib.id); r = await call('GET', '/api/inbox'); ok(!r.data.some(l => l.id === ib.id), 'upload link deleted');
 
   r = await call('POST', base_ + '/op', { op: 'delete', path: dir }); ok(r.status === 200, 'sftp recursive delete');
   r = await call('GET', base_ + `/list?path=${encodeURIComponent(dir)}`); ok(r.status === 400, 'deleted dir gone');

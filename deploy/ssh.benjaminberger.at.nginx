@@ -101,6 +101,15 @@ server {
         proxy_send_timeout 600s;
     }
 
+    # Public upload links: chunks of <= 9 MB.
+    location /u/ {
+        limit_req zone=console_api burst=30 nodelay;
+        proxy_pass http://webconsole;
+        include snippets/console-proxy-headers.conf;
+        proxy_set_header Connection "";
+        proxy_read_timeout 120s;
+    }
+
     location / {
         proxy_pass http://webconsole;
         include snippets/console-proxy-headers.conf;

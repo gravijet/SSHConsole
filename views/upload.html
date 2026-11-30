@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{LABEL}}</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}#log{white-space:pre-wrap;font-family:monospace;font-size:13px}</style>
+</head>
+<body>
+<h1>{{LABEL}}</h1>
+<p>Noch {{LEFT}} MB frei, {{UNTIL}}.</p>
+<p><input type="file" id="f" multiple> <button id="go">Hochladen</button></p>
+<progress id="p" max="1" value="0" hidden></progress>
+<div id="log"></div>
+<script src="/upload.js"></script>
+</body>
+</html>
