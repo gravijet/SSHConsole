@@ -609,7 +609,7 @@
   $('#help-close').onclick = () => $('#dlg-help').close();
 
   // ---------------------------------------------------------------- Terminal-Zugang (bb über Port 443)
-  const cmdRows = (code) => [['Linux / macOS', `curl -fsSL ${location.origin}/i${code ? '/' + code : ''} | sh`], ['Windows (PowerShell)', `irm ${location.origin}/i${code ? '/' + code : ''} | iex`]]
+  const cmdRows = (code) => [['Linux / macOS', `curl -fsSL ${location.origin}/i${code ? '/' + code : ''} | sh`], ['Windows', `powershell -c "irm ${location.origin}/i${code ? '/' + code : ''} | iex"`]]
     .map(([l, c]) => `<div class="cmd"><span>${l}</span><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}"><svg class="icon"><use href="#i-copy"/></svg>Kopieren</button></div>`).join('');
   let termTimer = null, termExp = 0;
   function termTick() {

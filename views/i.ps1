@@ -1,4 +1,4 @@
-# SSH über Port 443: irm https://ssh.benjaminberger.at/i | iex
+# SSH über Port 443: powershell -c "irm https://ssh.benjaminberger.at/i | iex"
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
 $H = 'ssh.benjaminberger.at'
