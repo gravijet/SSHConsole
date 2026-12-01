@@ -306,6 +306,41 @@ app.get('/api/inbox/:id/:fid', requireAuth, (req, res) => {
 });
 
 app.use('/api/sftp', requireAuth, (req, res, next) => { if (req.method === 'POST' && /\/share$/.test(req.path)) store.audit('share-create', clientIp(req)); next(); }, sftpRouter(manager, shares, inbox));
+// ----- Terminal-Zugang über 443 (client/ = bb, views/i.sh + i.ps1) -----
+const ONETIME = process.env.ONETIME_FILE || '/etc/ssh/onetime/benj';   // gelesen von /usr/local/sbin/ssh-code-check (PAM)
+const HOSTKEY = String(process.env.TUNNEL_HOSTKEY || 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGXZVhIDrMlJTgQ+RLu4xMTEVMFXy6IeEUVRaPG1QFVQ').trim();   // = client/main.go
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const INSTALL = { sh: fs.readFileSync(path.join(__dirname, 'views/i.sh'), 'utf8'), ps1: fs.readFileSync(path.join(__dirname, 'views/i.ps1'), 'utf8') };
+function codeStatus() {
+  try { const exp = Number(fs.readFileSync(ONETIME, 'utf8').split(' ')[0]) * 1000; return exp > Date.now() ? { expires: exp } : { expires: 0 }; } catch { return { expires: 0 }; }
+}
+app.get('/api/ssh-code', requireAuth, (req, res) => res.json(codeStatus()));
+app.post('/api/ssh-code', requireAuth, json, (req, res) => {
+  const min = Math.min(60, Math.max(1, Number(req.body && req.body.minutes) || 10));
+  let code = ''; const rnd = require('crypto').randomBytes(64);
+  for (const b of rnd) { if (b < 248) code += CODE_ABC[b % 31]; if (code.length === 12) break; }   // 248 = 8*31: ohne Verzerrung
+  const exp = Math.floor(Date.now() / 1000) + min * 60;
+  const hash = require('crypto').createHash('sha256').update(code).digest('hex');
+  try { fs.writeFileSync(ONETIME + '.tmp', `${exp} ${hash}\n`, { mode: 0o600 }); fs.renameSync(ONETIME + '.tmp', ONETIME); }
+  catch (e) { console.error('ssh-code', e.message); return res.status(500).json({ error: 'Code konnte nicht gespeichert werden' }); }
+  store.audit('ssh-code', clientIp(req), `${min} Min`);
+  res.json({ code: code.replace(/(....)(....)(....)/, '$1-$2-$3'), expires: exp * 1000 });
+});
+app.delete('/api/ssh-code', requireAuth, (req, res) => { try { fs.unlinkSync(ONETIME); } catch {} store.audit('ssh-code-off', clientIp(req), ''); res.json({ expires: 0 }); });
+// curl … | sh  bzw. irm … | iex: dieselbe Adresse, PowerShell bekommt das .ps1
+app.get(['/i', '/i/:code'], (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (code && !/^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(code)) return res.status(404).type('text/plain').send('echo "Ungültiger Code" >&2; exit 1\n');
+  const ps = /PowerShell/i.test(req.headers['user-agent'] || '');
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('text/plain; charset=utf-8').send(INSTALL[ps ? 'ps1' : 'sh'].replaceAll('{{HOSTKEY}}', HOSTKEY).replaceAll('{{CODE}}', code ? (ps ? `'${code}'` : code) : ''));
+});
+app.get('/dl/:f', (req, res) => {
+  if (!/^bb-(linux|darwin|windows)-(amd64|arm64)(\.exe)?$/.test(req.params.f)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'no-cache');
+  res.download(path.join(__dirname, 'public/dl', req.params.f));
+});
+
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // ----- public links (no login) -----

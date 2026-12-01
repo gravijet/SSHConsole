@@ -582,7 +582,7 @@
   $('#o-reset').onclick = () => { settings = { ...DEFAULTS, sftp: settings.sftp, keys: settings.keys, sfWidth: settings.sfWidth }; saveSettings(); applySettings(); $('#dlg-settings').close(); toast('Standard wiederhergestellt'); };
 
   // ---------------------------------------------------------------- Account
-  const AUDIT = { login: 'Anmeldung', 'auth-fail': 'Fehlversuch', 'ssh-open': 'SSH geöffnet', 'ssh-close': 'SSH beendet', 'ssh-fail': 'SSH fehlgeschlagen', hostkey: 'Serverschlüssel', 'logout-all': 'Überall abgemeldet', 'password-change': 'Passwort geändert', 'setup-done': 'Eingerichtet', 'share-create': 'Link erstellt', 'share-download': 'Link-Download', 'share-revoke': 'Link zurückgezogen' };
+  const AUDIT = { login: 'Anmeldung', 'auth-fail': 'Fehlversuch', 'ssh-open': 'SSH geöffnet', 'ssh-close': 'SSH beendet', 'ssh-fail': 'SSH fehlgeschlagen', hostkey: 'Serverschlüssel', 'logout-all': 'Überall abgemeldet', 'password-change': 'Passwort geändert', 'setup-done': 'Eingerichtet', 'share-create': 'Link erstellt', 'share-download': 'Link-Download', 'share-revoke': 'Link zurückgezogen', 'ssh-code': 'Einmal-Code erzeugt', 'ssh-code-off': 'Einmal-Code gelöscht' };
   async function openAccount() {
     openDlg($('#dlg-account')); show('#pw-totp-row', !!appState.needTotp); $('#pw-msg').textContent = ''; $('#pw-msg').className = '';
     const when = (ts) => new Date(ts).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' });
@@ -607,6 +607,34 @@
   $('#acc-logout-all').onclick = async () => { if (await ask({ title: 'Überall abmelden?', text: 'Alle Browser werden abgemeldet und alle offenen SSH-Sitzungen beendet.', ok: 'Abmelden und beenden', danger: true })) { try { await api('POST', '/api/logout-all', {}); } catch {} location.reload(); } };
   $('#acc-close').onclick = () => $('#dlg-account').close();
   $('#help-close').onclick = () => $('#dlg-help').close();
+
+  // ---------------------------------------------------------------- Terminal-Zugang (bb über Port 443)
+  const cmdRows = (code) => [['Linux / macOS', `curl -fsSL ${location.origin}/i${code ? '/' + code : ''} | sh`], ['Windows (PowerShell)', `irm ${location.origin}/i${code ? '/' + code : ''} | iex`]]
+    .map(([l, c]) => `<div class="cmd"><span>${l}</span><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}"><svg class="icon"><use href="#i-copy"/></svg>Kopieren</button></div>`).join('');
+  let termTimer = null, termExp = 0;
+  function termTick() {
+    const left = termExp - Date.now();
+    if (left <= 0) { $('#term-status').textContent = 'Code abgelaufen oder benutzt.'; $('#term-once-cmds').classList.add('dead'); clearInterval(termTimer); return; }
+    $('#term-status').textContent = `Gültig noch ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')} (oder bis zur ersten Anmeldung).`;
+  }
+  async function openTermAccess() {
+    $('#term-key').innerHTML = cmdRows(''); $('#term-err').textContent = '';
+    openDlg($('#dlg-term'));
+  }
+  $('#term-gen').onclick = async () => {
+    $('#term-err').textContent = '';
+    try {
+      const r = await api('POST', '/api/ssh-code', { minutes: +$('#term-min').value });
+      termExp = r.expires; $('#term-once-cmds').innerHTML = cmdRows(r.code); $('#term-once-cmds').classList.remove('dead'); $('#term-once').hidden = false;
+      clearInterval(termTimer); termTimer = setInterval(termTick, 1000); termTick();
+    } catch (e) { $('#term-err').textContent = e.message; }
+  };
+  $('#term-off').onclick = async () => { try { await api('DELETE', '/api/ssh-code'); termExp = 0; termTick(); toast('Code ungültig'); } catch (e) { toast(e.message, { err: true }); } };
+  $('#dlg-term').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast('Kopiert'); } catch { toast('Kopieren nicht möglich', { err: true }); }
+  });
+  $('#term-close').onclick = () => $('#dlg-term').close();
 
   // ---------------------------------------------------------------- Files
   const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1).replace('.', ',') + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : (n / 1073741824).toFixed(2).replace('.', ',') + ' GB';
@@ -1393,6 +1421,7 @@
       { label: document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild', icon: 'expand', run: () => act('fullscreen') },
       '-',
       { label: 'Einstellungen', icon: 'edit', run: openSettings },
+      { label: 'Terminal-Zugang (ohne Browser)', icon: 'terminal', run: openTermAccess },
       { label: 'Konto und Sicherheit', icon: 'lock', run: openAccount },
       { label: 'Hilfe', icon: 'eye', run: () => openDlg($('#dlg-help')) },
       '-',

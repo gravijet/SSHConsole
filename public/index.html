@@ -322,6 +322,27 @@
   <div class="actions"><button id="acc-logout-all" class="btn danger">Überall abmelden und alle Sitzungen beenden</button></div>
 </dialog>
 
+<dialog id="dlg-term" class="dlg wide">
+  <div class="dlg-head"><h2>Terminal-Zugang (Port 443)</h2><button class="btn ghost icon-only" id="term-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
+  <p class="hint">Für Netze, die Port 22 sperren. Der Befehl installiert das kleine Programm <code>bb</code> und verbindet sofort. Danach reicht <code>bb</code>, auch <code>ssh bb</code> und <code>scp datei bb:</code> gehen.</p>
+  <section><h3>Mit SSH-Schlüssel</h3>
+    <p class="hint">Der Schlüssel (<code>~/.ssh/id_ed25519</code>, <code>id_ecdsa</code> oder <code>id_rsa</code>) muss in <code>/home/benj/.ssh/authorized_keys</code> stehen. Ohne passenden Schlüssel fragt <code>bb</code> nach einem Einmal-Code.</p>
+    <div class="cmds" id="term-key"></div>
+  </section>
+  <section><h3>Ohne Schlüssel: Einmal-Befehl</h3>
+    <p class="hint">Enthält einen Code für genau eine Anmeldung. Ein neuer Code ersetzt den alten.</p>
+    <div class="row-end">
+      <label class="field"><span>Gültig</span><select id="term-min"><option value="5">5 Minuten</option><option value="10" selected>10 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
+      <button class="btn primary" id="term-gen"><svg class="icon"><use href="#i-key"/></svg>Einmal-Befehl erzeugen</button>
+    </div>
+    <p class="err" id="term-err" role="alert"></p>
+    <div id="term-once" hidden>
+      <div class="cmds" id="term-once-cmds"></div>
+      <p class="hint"><span id="term-status"></span> <button class="btn" id="term-off">Code ungültig machen</button></p>
+    </div>
+  </section>
+</dialog>
+
 <dialog id="dlg-help" class="dlg wide">
   <div class="dlg-head"><h2>Hilfe</h2><button class="btn ghost icon-only" id="help-close" aria-label="Schließen"><svg class="icon"><use href="#i-x"/></svg></button></div>
   <div class="help">
