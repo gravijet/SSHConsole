@@ -5,6 +5,7 @@ const fs = require('fs');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const QRCode = require('qrcode');
+const net = require('net');
 
 const { Store } = require('./lib/store');
 const sec = require('./lib/security');
@@ -86,7 +87,7 @@ const needTotp = (req) => clientCountry(req) !== HOME_COUNTRY;
 setInterval(() => {
   const now = Date.now();
   for (const [t, s] of webSessions) if (now - s.last > SESSION_IDLE || now - s.created > SESSION_MAX) webSessions.delete(t);
-  loginLimiter.sweep(); shareLimiter.sweep(); pwLimiter.sweep(); pendingSetup.forEach((v, k) => { if (now - v.created > 10 * 60 * 1000) pendingSetup.delete(k); });
+  loginLimiter.sweep(); tunnelLimiter.sweep(); shareLimiter.sweep(); pwLimiter.sweep(); pendingSetup.forEach((v, k) => { if (now - v.created > 10 * 60 * 1000) pendingSetup.delete(k); });
 }, 60000).unref();
 
 // ---------- limits ----------
@@ -431,11 +432,34 @@ const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxP
 server.on('upgrade', (req, socket, head) => {
   const reject = (code) => { socket.write(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/tunnel') return tunnel(req, socket, head, reject);
   if (url.pathname !== '/ws') return reject('404 Not Found');
   if (req.headers.origin !== PUBLIC_ORIGIN) return reject('403 Forbidden');
   if (!getWebSession(req)) return reject('401 Unauthorized');
   wss.handleUpgrade(req, socket, head, (ws) => manager.handleSocket(ws, { ip: clientIp(req), sid: url.searchParams.get('sid') || null }));
 });
+// SSH über WebSocket (ProxyCommand public/tunnel.py) für Netze, die nur 443 erlauben. Keine Web-Anmeldung:
+// sshd prüft selbst. Quelle 127.0.0.2, damit sshd/PAM das nicht als localhost (Passwort erlaubt) behandeln.
+const TUNNEL_TO = { host: process.env.TUNNEL_HOST || '127.0.0.1', port: Number(process.env.TUNNEL_PORT || 22), localAddress: process.env.TUNNEL_FROM || '127.0.0.2' };
+const tunnelLimiter = new sec.FailureLimiter({ max: 30, windowMs: 10 * 60 * 1000, blockMs: 30 * 60 * 1000 });
+function tunnel(req, socket, head, reject) {
+  const ip = clientIp(req);
+  if (tunnelLimiter.blockedFor(ip)) return reject('429 Too Many Requests');
+  tunnelLimiter.fail(ip); // zählt jede Verbindung, nicht nur Fehler
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
+    const tcp = net.connect(TUNNEL_TO);
+    tcp.setNoDelay(true);
+    tcp.on('connect', () => console.log(`tunnel ${ip} -> sshd (lokaler Port ${tcp.localPort})`));
+    tcp.on('data', (d) => { ws.send(d); if (ws.bufferedAmount > 4 << 20) tcp.pause(); });
+    ws.on('message', (d) => { if (!tcp.write(d)) ws._socket.pause(); });
+    tcp.on('drain', () => ws._socket.resume());
+    const iv = setInterval(() => { if (ws.bufferedAmount < 1 << 20) tcp.resume(); }, 50);
+    const end = () => { clearInterval(iv); tcp.destroy(); ws.terminate(); };
+    tcp.on('close', end); tcp.on('error', end); ws.on('close', end); ws.on('error', end);
+  });
+}
+
 setInterval(() => {
   for (const ws of wss.clients) {
     if (ws.isAlive === false) { ws.terminate(); continue; }

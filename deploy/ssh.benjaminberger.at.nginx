@@ -79,6 +79,19 @@ server {
         tcp_nodelay on;
     }
 
+    # SSH über WebSocket (public/tunnel.py als ProxyCommand), lange Sitzungen.
+    location = /tunnel {
+        limit_req zone=console_api burst=10 nodelay;
+        proxy_pass http://webconsole;
+        include snippets/console-proxy-headers.conf;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $console_conn_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        tcp_nodelay on;
+    }
+
     location /api/ {
         limit_req zone=console_api burst=60 nodelay;
         proxy_pass http://webconsole;
