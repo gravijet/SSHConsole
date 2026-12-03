@@ -13,7 +13,7 @@ Environment=NODE_ENV=production
 Environment=PORT=3099
 Environment=HOST=127.0.0.1
 Environment=PUBLIC_ORIGIN=https://ssh.benjaminberger.at
-Environment=ALLOWED_EMAIL=benjaminburger3456@gmail.com
+Environment=ALLOWED_EMAIL=you@example.com
 Environment=HOME_COUNTRY=AT
 Environment=DATA_DIR=/var/lib/webconsole
 StateDirectory=webconsole

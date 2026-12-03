@@ -4,7 +4,7 @@ const fs = require('fs');
 const WebSocket = require('ws');
 const sec = require('../lib/security');
 const [base, codeFile, sshPort, keyFile] = process.argv.slice(2);
-const email = 'benjaminburger3456@gmail.com', password = 'correct horse battery staple 42';
+const email = process.env.TEST_EMAIL || 'demo@example.com', password = 'correct horse battery staple 42';
 const CC = process.env.COUNTRY_HEADER || 'X-Country', IPH = process.env.IP_HEADER || 'X-Real-IP';
 let cookie = '', csrf = '', ip = '198.51.100.1';
 let pass = 0, fail = 0;

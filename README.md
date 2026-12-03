@@ -26,4 +26,4 @@ Forgot password/2FA: stop the service, delete `data.json` (or set `"user": null`
 Configuration: `deploy/webconsole.service` (environment variables), `deploy/ssh.benjaminberger.at.nginx` + `deploy/console-proxy-headers.conf` (to `/etc/nginx/sites-enabled/` and `/etc/nginx/snippets/`).
 
 ## Test
-    node test/e2e.js <baseUrl> <setup-code-file> <ssh-port> <private-key>   # against a fresh instance with its own DATA_DIR/PORT/PUBLIC_ORIGIN
+    node test/e2e.js <baseUrl> <setup-code-file> <ssh-port> <private-key>   # against a fresh instance with its own DATA_DIR/PORT/PUBLIC_ORIGIN and ALLOWED_EMAIL=demo@example.com (or set TEST_EMAIL)
